@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import dev.jdkman.catalog.AdoptiumJdkCatalog;
 import dev.jdkman.catalog.AutoJdkCatalog;
 import dev.jdkman.catalog.Distribution;
+import dev.jdkman.catalog.FoojayFallbackJdkCatalog;
 import dev.jdkman.catalog.FoojayJdkCatalog;
 import dev.jdkman.catalog.JdkCatalog;
 import dev.jdkman.catalog.VendorCatalogFactory;
@@ -84,6 +85,10 @@ public final class JdkCatalogFactory {
                 LOG.warn("Skipping vendor {}: {}",
                         definition.distribution(), e.getMessage());
                 continue;
+            }
+            if ("github".equals(definition.type())) {
+                catalog = new FoojayFallbackJdkCatalog(
+                        catalog, foojay, definition.distribution());
             }
             direct.putIfAbsent(definition.distribution(), catalog);
             for (String alias : definition.aliases()) {

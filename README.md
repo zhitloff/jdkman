@@ -55,13 +55,13 @@ launcher `~/.local/bin/jdkman`. Override the locations with
 `JDKMAN_INSTALL_DIR` and `JDKMAN_BIN_DIR`, or install an already built archive:
 
 ```sh
-./scripts/install.sh target/jdkman-0.3.0-dist.zip
+./scripts/install.sh target/jdkman-0.4.0-dist.zip
 ```
 
 Smoke test the archive without relying on an external `java`:
 
 ```sh
-./scripts/smoke-test-dist.sh target/jdkman-0.3.0-dist.zip
+./scripts/smoke-test-dist.sh target/jdkman-0.4.0-dist.zip
 ```
 
 ## Run
@@ -71,36 +71,36 @@ Interactive shell:
 ```sh
 ./mvnw spring-boot:run
 # or, after packaging:
-java -jar target/jdkman-0.3.0.jar
+java -jar target/jdkman-0.4.0.jar
 ```
 
 One command and exit (interactive mode is disabled automatically when a
 command is supplied):
 
 ```sh
-java -jar target/jdkman-0.3.0.jar jdk list
-java -jar target/jdkman-0.3.0.jar jdk search 21
-java -jar target/jdkman-0.3.0.jar env status
-java -jar target/jdkman-0.3.0.jar doctor
+java -jar target/jdkman-0.4.0.jar jdk list
+java -jar target/jdkman-0.4.0.jar jdk search 21
+java -jar target/jdkman-0.4.0.jar env status
+java -jar target/jdkman-0.4.0.jar doctor
 ```
 
 `--version` and `--help` work before Spring starts:
 
 ```sh
-java -jar target/jdkman-0.3.0.jar --version
-java -jar target/jdkman-0.3.0.jar --help
+java -jar target/jdkman-0.4.0.jar --version
+java -jar target/jdkman-0.4.0.jar --help
 ```
 
 Leading `--key=value` options are passed to Spring Boot, for example:
 
 ```sh
-java -jar target/jdkman-0.3.0.jar --jdkman.home=/tmp/jdkman-home jdk list
+java -jar target/jdkman-0.4.0.jar --jdkman.home=/tmp/jdkman-home jdk list
 ```
 
 ## Commands
 
 Start jdkman from a terminal with the `jdkman` command (after installing the
-distribution) or `java -jar target/jdkman-0.3.0.jar` when running the built
+distribution) or `java -jar target/jdkman-0.4.0.jar` when running the built
 archive. Without arguments it opens the interactive shell: the shell prints
 the `shell:>` prompt and waits for the commands listed below.
 
@@ -138,8 +138,9 @@ shell:> jdk search --distro all --limit 200
 shell:> jdk search zulu@25
 ```
 
-When a vendor cannot be reached (for example after the GitHub API rate limit is
-hit) its name is listed after the table as `Not searched: ...`, details go to
+When a vendor cannot be reached through either its own feed or Foojay (for
+example after the GitHub API rate limit is hit and Foojay is down) its name is
+listed after the table as `Not searched: ...`, details go to
 `~/.jdkman/logs/jdkman.log`, and the other vendors are listed as usual.
 
 ### Maven and Gradle
@@ -174,6 +175,56 @@ env init
 env activate
 source ~/.jdkman/activate.sh
 ```
+
+## Where the builds come from
+
+jdkman only downloads official builds; nothing is mirrored or rebuilt locally.
+Catalogs are queried live and kept in memory for 10 minutes (the distribution
+list is also persisted in `~/.jdkman/cache`); downloaded archives are verified
+against the checksum the source publishes, when it publishes one.
+
+### JDK
+
+With the default provider `auto`, a known distribution is routed to its own
+API and everything else goes to Foojay:
+
+| Distribution | Source |
+| --- | --- |
+| `temurin` (default) | Adoptium API, `https://api.adoptium.net` |
+| `zulu` | Azul Metadata API, `https://api.azul.com/metadata/v1` |
+| `corretto` | Amazon Corretto download host, `https://corretto.aws` |
+| `microsoft` | Microsoft OpenJDK links, `https://aka.ms` |
+| `sap_machine` | GitHub releases, `SAP/SapMachine` |
+| `semeru` | GitHub releases, `ibmruntimes/semeru<major>-binaries` |
+| `graalvm` | GitHub releases, `graalvm/graalvm-ce-builds` |
+| `liberica` | GitHub releases, `bell-sw/Liberica` |
+| `dragonwell` | GitHub releases, `dragonwell-project/dragonwell<major>` |
+| `kona` | GitHub releases, `Tencent/TencentKona-<major>` |
+| any other | Foojay Disco v3 API, `https://api.foojay.io/disco/v3.0` |
+
+The routing is configurable: `JDKMAN_JDK_PROVIDER=adoptium` uses only the
+Adoptium (Temurin) catalog, `JDKMAN_JDK_PROVIDER=foojay` sends every lookup to
+Foojay. Vendors are described in `~/.jdkman/vendors.json`, so the list of
+GitHub-backed distributions can be edited without a rebuild.
+
+GitHub-backed vendors fall back to Foojay automatically: when the release feed
+fails (network error or GitHub rate limit) or has no matching build, the same
+distribution is queried through Foojay, so `jdk search` and `jdk install` keep
+working. Only when both sources fail is the vendor listed as `Not searched`.
+
+### Maven
+
+Versions are read from Maven Central metadata
+(`https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/maven-metadata.xml`)
+and the archive `apache-maven-<version>-bin.zip` is downloaded from the same
+repository with its `.sha512` checksum.
+
+### Gradle
+
+Versions are read from `https://services.gradle.org/versions/all`; snapshots,
+nightlies and broken releases are skipped. The `downloadUrl` of each release is
+used (normally `https://services.gradle.org/distributions/gradle-<version>-bin.zip`)
+with the checksum from the same catalog.
 
 ## Data directory
 

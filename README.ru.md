@@ -56,13 +56,13 @@ jdkman-<version>/
 архив:
 
 ```sh
-./scripts/install.sh target/jdkman-0.3.0-dist.zip
+./scripts/install.sh target/jdkman-0.4.0-dist.zip
 ```
 
 Проверка архива без внешней `java`:
 
 ```sh
-./scripts/smoke-test-dist.sh target/jdkman-0.3.0-dist.zip
+./scripts/smoke-test-dist.sh target/jdkman-0.4.0-dist.zip
 ```
 
 ## Запуск
@@ -72,36 +72,36 @@ jdkman-<version>/
 ```sh
 ./mvnw spring-boot:run
 # или, после упаковки:
-java -jar target/jdkman-0.3.0.jar
+java -jar target/jdkman-0.4.0.jar
 ```
 
 Одна команда и выход (интерактивный режим отключается автоматически, если
 передана команда):
 
 ```sh
-java -jar target/jdkman-0.3.0.jar jdk list
-java -jar target/jdkman-0.3.0.jar jdk search 21
-java -jar target/jdkman-0.3.0.jar env status
-java -jar target/jdkman-0.3.0.jar doctor
+java -jar target/jdkman-0.4.0.jar jdk list
+java -jar target/jdkman-0.4.0.jar jdk search 21
+java -jar target/jdkman-0.4.0.jar env status
+java -jar target/jdkman-0.4.0.jar doctor
 ```
 
 `--version` и `--help` работают до запуска Spring:
 
 ```sh
-java -jar target/jdkman-0.3.0.jar --version
-java -jar target/jdkman-0.3.0.jar --help
+java -jar target/jdkman-0.4.0.jar --version
+java -jar target/jdkman-0.4.0.jar --help
 ```
 
 Опции `--key=value` в начале аргументов передаются Spring Boot, например:
 
 ```sh
-java -jar target/jdkman-0.3.0.jar --jdkman.home=/tmp/jdkman-home jdk list
+java -jar target/jdkman-0.4.0.jar --jdkman.home=/tmp/jdkman-home jdk list
 ```
 
 ## Команды
 
 jdkman запускается из терминала командой `jdkman` (после установки из
-дистрибутива) или `java -jar target/jdkman-0.3.0.jar`, если приложение
+дистрибутива) или `java -jar target/jdkman-0.4.0.jar`, если приложение
 запускается из собранного архива. Без аргументов открывается интерактивная
 оболочка: она выводит приглашение `shell:>` и ждёт ввода команд из таблиц
 ниже.
@@ -141,9 +141,10 @@ shell:> jdk search --distro all --limit 200
 shell:> jdk search zulu@25
 ```
 
-Если какой-то вендор не ответил (например, исчерпан лимит GitHub API), его имя
-выводится после таблицы строкой `Not searched: ...`, а подробности пишутся в
-`~/.jdkman/logs/jdkman.log`; остальные вендоры показываются как обычно.
+Если вендор недоступен и через свою ленту, и через Foojay (например, исчерпан
+лимит GitHub API и Foojay не отвечает), его имя выводится после таблицы строкой
+`Not searched: ...`, а подробности пишутся в `~/.jdkman/logs/jdkman.log`;
+остальные вендоры показываются как обычно.
 
 ### Maven и Gradle
 
@@ -177,6 +178,58 @@ env init
 env activate
 source ~/.jdkman/activate.sh
 ```
+
+## Источники сборок
+
+jdkman скачивает только официальные сборки; ничего не зеркалируется и не
+пересобирается локально. Каталоги запрашиваются по сети и кэшируются в памяти
+на 10 минут (список дистрибутивов дополнительно сохраняется в
+`~/.jdkman/cache`), а скачанный архив проверяется по контрольной сумме, если
+источник её публикует.
+
+### JDK
+
+При провайдере по умолчанию `auto` известный дистрибутив запрашивается напрямую
+в его API, остальные — через Foojay:
+
+| Дистрибутив | Источник |
+| --- | --- |
+| `temurin` (по умолчанию) | Adoptium API, `https://api.adoptium.net` |
+| `zulu` | Azul Metadata API, `https://api.azul.com/metadata/v1` |
+| `corretto` | хост загрузок Amazon Corretto, `https://corretto.aws` |
+| `microsoft` | ссылки Microsoft OpenJDK, `https://aka.ms` |
+| `sap_machine` | GitHub releases, `SAP/SapMachine` |
+| `semeru` | GitHub releases, `ibmruntimes/semeru<major>-binaries` |
+| `graalvm` | GitHub releases, `graalvm/graalvm-ce-builds` |
+| `liberica` | GitHub releases, `bell-sw/Liberica` |
+| `dragonwell` | GitHub releases, `dragonwell-project/dragonwell<major>` |
+| `kona` | GitHub releases, `Tencent/TencentKona-<major>` |
+| любой другой | Foojay Disco v3 API, `https://api.foojay.io/disco/v3.0` |
+
+Маршрутизацию можно изменить: `JDKMAN_JDK_PROVIDER=adoptium` оставляет только
+каталог Adoptium (Temurin), а `JDKMAN_JDK_PROVIDER=foojay` отправляет все
+запросы в Foojay. Вендоры описаны в `~/.jdkman/vendors.json`, поэтому список
+дистрибутивов на GitHub можно править без пересборки.
+
+Для вендоров на GitHub автоматически используется запасной источник Foojay:
+если лента релизов недоступна (сеть или лимит GitHub API) или в ней нет
+подходящей сборки, тот же дистрибутив запрашивается через Foojay, поэтому
+`jdk search` и `jdk install` продолжают работать. Вендор попадает в список
+`Not searched` только когда недоступны оба источника.
+
+### Maven
+
+Версии читаются из метаданных Maven Central
+(`https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/maven-metadata.xml`),
+а архив `apache-maven-<version>-bin.zip` скачивается из того же репозитория
+вместе с контрольной суммой `.sha512`.
+
+### Gradle
+
+Версии читаются из `https://services.gradle.org/versions/all`; snapshot,
+nightly и сломанные релизы пропускаются. Используется `downloadUrl` релиза
+(обычно `https://services.gradle.org/distributions/gradle-<version>-bin.zip`)
+и контрольная сумма из того же каталога.
 
 ## Каталог данных
 
