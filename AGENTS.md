@@ -15,6 +15,13 @@ The build must run on JDK 27 (`maven.compiler.release=27`).
 ./mvnw verify
 ```
 
+Build the self-contained distribution with the bundled jlink runtime:
+
+```sh
+./mvnw -Pdist -DskipTests verify
+./scripts/smoke-test-dist.sh target/jdkman-<version>-dist.zip
+```
+
 Smoke test the packaged application against a throwaway data directory:
 
 ```sh

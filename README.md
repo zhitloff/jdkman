@@ -26,6 +26,43 @@ Run the tests only:
 ./mvnw test
 ```
 
+## Install with a bundled Java runtime
+
+Building a self-contained distribution requires JDK 27, but the resulting
+package includes its own trimmed Java runtime and runs on a machine where no
+Java is installed.
+
+```sh
+./mvnw -Pdist -DskipTests verify
+./scripts/install.sh
+```
+
+The distribution is produced at `target/jdkman-<version>-dist.zip` (and
+`.tar.gz`) and contains:
+
+```
+jdkman-<version>/
+├── jdkman.jar
+├── runtime/        jlink Java runtime (java.base, java.net.http, ...)
+└── bin/
+    ├── jdkman
+    └── jdkman.bat
+```
+
+`scripts/install.sh` unpacks it to `~/.local/lib/jdkman` and creates the
+launcher `~/.local/bin/jdkman`. Override the locations with
+`JDKMAN_INSTALL_DIR` and `JDKMAN_BIN_DIR`, or install an already built archive:
+
+```sh
+./scripts/install.sh target/jdkman-0.2.0-dist.zip
+```
+
+Smoke test the archive without relying on an external `java`:
+
+```sh
+./scripts/smoke-test-dist.sh target/jdkman-0.2.0-dist.zip
+```
+
 ## Run
 
 Interactive shell:
@@ -33,30 +70,30 @@ Interactive shell:
 ```sh
 ./mvnw spring-boot:run
 # or, after packaging:
-java -jar target/jdkman-0.1.0.jar
+java -jar target/jdkman-0.2.0.jar
 ```
 
 One command and exit (interactive mode is disabled automatically when a
 command is supplied):
 
 ```sh
-java -jar target/jdkman-0.1.0.jar jdk list
-java -jar target/jdkman-0.1.0.jar jdk search 21
-java -jar target/jdkman-0.1.0.jar env status
-java -jar target/jdkman-0.1.0.jar doctor
+java -jar target/jdkman-0.2.0.jar jdk list
+java -jar target/jdkman-0.2.0.jar jdk search 21
+java -jar target/jdkman-0.2.0.jar env status
+java -jar target/jdkman-0.2.0.jar doctor
 ```
 
 `--version` and `--help` work before Spring starts:
 
 ```sh
-java -jar target/jdkman-0.1.0.jar --version
-java -jar target/jdkman-0.1.0.jar --help
+java -jar target/jdkman-0.2.0.jar --version
+java -jar target/jdkman-0.2.0.jar --help
 ```
 
 Leading `--key=value` options are passed to Spring Boot, for example:
 
 ```sh
-java -jar target/jdkman-0.1.0.jar --jdkman.home=/tmp/jdkman-home jdk list
+java -jar target/jdkman-0.2.0.jar --jdkman.home=/tmp/jdkman-home jdk list
 ```
 
 ## Commands
@@ -166,6 +203,10 @@ src/main/java/dev/jdkman/
 ├── service/    ManagerService: application operations used by commands
 ├── shell/      Spring Shell command classes
 └── store/      JSON stores and directory layout
+
+src/assembly/   assembly descriptor for the dist archive
+src/dist/bin/   launchers used inside the bundled-runtime distribution
+scripts/        build, install and smoke-test helpers
 ```
 
 `ManagerService` contains the behaviour that the old TUI `EffectExecutor`
