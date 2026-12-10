@@ -30,7 +30,7 @@ Run the tests only:
 ## Install with a bundled Java runtime
 
 The published distribution carries its own trimmed Java runtime, so installing
-and running jdkman needs no JDK at all. On any machine with `curl`:
+and running jdkman needs no JDK at all. On macOS and Linux with `curl`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/zhitloff/jdkman/master/scripts/install.sh | sh
@@ -41,15 +41,28 @@ x64), verifies its SHA-256 checksum and installs it to `~/.local/lib/jdkman`
 with the launcher `~/.local/bin/jdkman`. Each release ships a separate archive
 per platform because the bundled runtime is native to it.
 
+On Windows, run the PowerShell installer instead:
+
+```powershell
+$installer = Join-Path $env:TEMP 'install-jdkman.ps1'
+Invoke-WebRequest https://raw.githubusercontent.com/zhitloff/jdkman/master/scripts/install.ps1 -OutFile $installer
+& $installer
+```
+
+It selects the `windows-x64` or `windows-arm64` archive, installs jdkman to
+`%LOCALAPPDATA%\jdkman`, adds its `bin` directory to the user `PATH` and needs
+no JDK. The same script accepts `-Release v0.6.0`, `-Archive
+path\to\jdkman-0.6.0-dist.zip` and `-Build` from a checkout.
+
 From a checkout:
 
 ```sh
 ./scripts/install.sh                  # build locally when JDK 27 is available,
                                       # otherwise the latest published release
 ./scripts/install.sh --release        # always the latest published release
-./scripts/install.sh --release v0.5.0 # a specific release
+./scripts/install.sh --release v0.6.0 # a specific release
 ./scripts/install.sh --build          # force a local build (needs JDK 27)
-./scripts/install.sh target/jdkman-0.5.0-dist.zip
+./scripts/install.sh target/jdkman-0.6.0-dist.zip
 ```
 
 Building needs JDK 27; the script uses `JAVA_HOME` when it is a JDK 27 and
@@ -65,20 +78,24 @@ jdkman-<version>/
     └── jdkman.bat
 ```
 
+Release archives include the platform in their name
+(`jdkman-<version>-<platform>-dist.zip`); `scripts/install.sh` and
+`scripts/install.ps1` pick the one for the current machine.
+
 Override the install locations with `JDKMAN_INSTALL_DIR` and `JDKMAN_BIN_DIR`.
 
 Smoke test an archive without relying on an external `java`:
 
 ```sh
-./scripts/smoke-test-dist.sh target/jdkman-0.5.0-dist.zip
+./scripts/smoke-test-dist.sh target/jdkman-0.6.0-dist.zip
 ```
 
 ### Publish a release
 
 Push the sources, then tag the version from `pom.xml`; GitHub Actions builds the
-distribution for macOS (arm64, x64) and Linux (arm64, x64), checks the tag
-against `pom.xml`, smoke tests every archive and attaches them with their
-`.sha256` checksums:
+distribution for macOS (arm64, x64), Linux (arm64, x64) and Windows (x64,
+arm64), checks the tag against `pom.xml`, smoke tests every archive and attaches
+them with their `.sha256` checksums:
 
 ```sh
 git push origin master
@@ -92,36 +109,36 @@ Interactive shell:
 ```sh
 ./mvnw spring-boot:run
 # or, after packaging:
-java -jar target/jdkman-0.5.0.jar
+java -jar target/jdkman-0.6.0.jar
 ```
 
 One command and exit (interactive mode is disabled automatically when a
 command is supplied):
 
 ```sh
-java -jar target/jdkman-0.5.0.jar jdk list
-java -jar target/jdkman-0.5.0.jar jdk search 21
-java -jar target/jdkman-0.5.0.jar env status
-java -jar target/jdkman-0.5.0.jar doctor
+java -jar target/jdkman-0.6.0.jar jdk list
+java -jar target/jdkman-0.6.0.jar jdk search 21
+java -jar target/jdkman-0.6.0.jar env status
+java -jar target/jdkman-0.6.0.jar doctor
 ```
 
 `--version` and `--help` work before Spring starts:
 
 ```sh
-java -jar target/jdkman-0.5.0.jar --version
-java -jar target/jdkman-0.5.0.jar --help
+java -jar target/jdkman-0.6.0.jar --version
+java -jar target/jdkman-0.6.0.jar --help
 ```
 
 Leading `--key=value` options are passed to Spring Boot, for example:
 
 ```sh
-java -jar target/jdkman-0.5.0.jar --jdkman.home=/tmp/jdkman-home jdk list
+java -jar target/jdkman-0.6.0.jar --jdkman.home=/tmp/jdkman-home jdk list
 ```
 
 ## Commands
 
 Start jdkman from a terminal with the `jdkman` command (after installing the
-distribution) or `java -jar target/jdkman-0.5.0.jar` when running the built
+distribution) or `java -jar target/jdkman-0.6.0.jar` when running the built
 archive. Without arguments it opens the interactive shell: the shell prints
 the `shell:>` prompt and waits for the commands listed below.
 

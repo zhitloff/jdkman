@@ -56,7 +56,16 @@ jobs:
           - os: macos-15-intel
             platform: macos-x64
             distribution: zulu
+          - os: windows-latest
+            platform: windows-x64
+            distribution: temurin
+          # Temurin does not publish JDK 27 for Windows arm64; Zulu does.
+          - os: windows-11-arm
+            platform: windows-arm64
+            distribution: zulu
     runs-on: ${{ matrix.os }}
+    env:
+      DIST_NAME: jdkman-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
 
@@ -68,28 +77,30 @@ jobs:
           cache: maven
 
       - name: Build the distribution
-        run: ./scripts/build.sh -Pdist -DskipTests verify
+        if: runner.os != 'Windows'
+        run: ./scripts/build.sh -Pdist -DskipTests -Djdkman.dist.name="$DIST_NAME" verify
 
-      - name: Name the archives for the platform
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-          PLATFORM: ${{ matrix.platform }}
-        run: |
-          for ext in zip tar.gz; do
-            mv "target/jdkman-$VERSION-dist.$ext" \
-               "target/jdkman-$VERSION-$PLATFORM-dist.$ext"
-          done
+      - name: Build the distribution (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: .\mvnw.cmd -Pdist -DskipTests -Djdkman.dist.name=%DIST_NAME% verify
 
       - name: Smoke test the bundled runtime
-        run: ./scripts/smoke-test-dist.sh target/jdkman-*-dist.zip
+        if: runner.os != 'Windows'
+        run: ./scripts/smoke-test-dist.sh "target/$DIST_NAME-dist.zip"
+
+      - name: Smoke test the bundled runtime (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/smoke-test-dist.ps1 -Archive "target/$env:DIST_NAME-dist.zip"
 
       - name: Upload the distribution
         uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.platform }}
           path: |
-            target/jdkman-*-dist.zip
-            target/jdkman-*-dist.tar.gz
+            target/${{ env.DIST_NAME }}-dist.zip
+            target/${{ env.DIST_NAME }}-dist.tar.gz
           if-no-files-found: error
 
   publish:

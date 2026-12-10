@@ -30,7 +30,7 @@ TUI намеренно пока не входит в этот проект.
 ## Установка со встроенной средой Java
 
 Опубликованный дистрибутив несёт собственный урезанный runtime Java, поэтому
-для установки и запуска jdkman JDK не нужен вовсе. На любой машине с `curl`:
+для установки и запуска jdkman JDK не нужен вовсе. На macOS и Linux с `curl`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/zhitloff/jdkman/master/scripts/install.sh | sh
@@ -41,15 +41,28 @@ x64), сверяет его SHA-256 и устанавливает в `~/.local/l
 `~/.local/bin/jdkman`. Для каждой платформы публикуется отдельный архив, так
 как встроенный runtime на неё рассчитан.
 
+В Windows используйте установщик PowerShell:
+
+```powershell
+$installer = Join-Path $env:TEMP 'install-jdkman.ps1'
+Invoke-WebRequest https://raw.githubusercontent.com/zhitloff/jdkman/master/scripts/install.ps1 -OutFile $installer
+& $installer
+```
+
+Он выбирает архив `windows-x64` или `windows-arm64`, устанавливает jdkman в
+`%LOCALAPPDATA%\jdkman`, добавляет его каталог `bin` в пользовательский `PATH`
+и не требует JDK. Тот же скрипт принимает `-Release v0.6.0`, `-Archive
+path\to\jdkman-0.6.0-dist.zip` и `-Build` из репозитория.
+
 Из репозитория:
 
 ```sh
 ./scripts/install.sh                  # локальная сборка при наличии JDK 27,
                                       # иначе последний опубликованный релиз
 ./scripts/install.sh --release        # всегда последний релиз
-./scripts/install.sh --release v0.5.0 # конкретный релиз
+./scripts/install.sh --release v0.6.0 # конкретный релиз
 ./scripts/install.sh --build          # принудительная локальная сборка (JDK 27)
-./scripts/install.sh target/jdkman-0.5.0-dist.zip
+./scripts/install.sh target/jdkman-0.6.0-dist.zip
 ```
 
 Для сборки нужен JDK 27; скрипт использует `JAVA_HOME`, если это JDK 27, иначе
@@ -65,21 +78,25 @@ jdkman-<version>/
     └── jdkman.bat
 ```
 
+В релизных архивах в имени указана платформа
+(`jdkman-<version>-<platform>-dist.zip`); `scripts/install.sh` и
+`scripts/install.ps1` выбирают подходящий для текущей машины.
+
 Переопределить расположение можно с помощью `JDKMAN_INSTALL_DIR` и
 `JDKMAN_BIN_DIR`.
 
 Проверка архива без внешней `java`:
 
 ```sh
-./scripts/smoke-test-dist.sh target/jdkman-0.5.0-dist.zip
+./scripts/smoke-test-dist.sh target/jdkman-0.6.0-dist.zip
 ```
 
 ### Публикация релиза
 
 Запушьте исходники и поставьте тег с версией из `pom.xml`; GitHub Actions
-соберёт дистрибутив для macOS (arm64, x64) и Linux (arm64, x64), сверит тег с
-`pom.xml`, прогонит smoke-тест каждого архива и приложит архивы вместе с
-контрольными суммами `.sha256`:
+соберёт дистрибутив для macOS (arm64, x64), Linux (arm64, x64) и Windows (x64,
+arm64), сверит тег с `pom.xml`, прогонит smoke-тест каждого архива и приложит
+архивы вместе с контрольными суммами `.sha256`:
 
 ```sh
 git push origin master
@@ -93,36 +110,36 @@ git push origin master
 ```sh
 ./mvnw spring-boot:run
 # или, после упаковки:
-java -jar target/jdkman-0.5.0.jar
+java -jar target/jdkman-0.6.0.jar
 ```
 
 Одна команда и выход (интерактивный режим отключается автоматически, если
 передана команда):
 
 ```sh
-java -jar target/jdkman-0.5.0.jar jdk list
-java -jar target/jdkman-0.5.0.jar jdk search 21
-java -jar target/jdkman-0.5.0.jar env status
-java -jar target/jdkman-0.5.0.jar doctor
+java -jar target/jdkman-0.6.0.jar jdk list
+java -jar target/jdkman-0.6.0.jar jdk search 21
+java -jar target/jdkman-0.6.0.jar env status
+java -jar target/jdkman-0.6.0.jar doctor
 ```
 
 `--version` и `--help` работают до запуска Spring:
 
 ```sh
-java -jar target/jdkman-0.5.0.jar --version
-java -jar target/jdkman-0.5.0.jar --help
+java -jar target/jdkman-0.6.0.jar --version
+java -jar target/jdkman-0.6.0.jar --help
 ```
 
 Опции `--key=value` в начале аргументов передаются Spring Boot, например:
 
 ```sh
-java -jar target/jdkman-0.5.0.jar --jdkman.home=/tmp/jdkman-home jdk list
+java -jar target/jdkman-0.6.0.jar --jdkman.home=/tmp/jdkman-home jdk list
 ```
 
 ## Команды
 
 jdkman запускается из терминала командой `jdkman` (после установки из
-дистрибутива) или `java -jar target/jdkman-0.5.0.jar`, если приложение
+дистрибутива) или `java -jar target/jdkman-0.6.0.jar`, если приложение
 запускается из собранного архива. Без аргументов открывается интерактивная
 оболочка: она выводит приглашение `shell:>` и ждёт ввода команд из таблиц
 ниже.

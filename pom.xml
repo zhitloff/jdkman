@@ -13,7 +13,7 @@
 
     <groupId>dev.jdkman</groupId>
     <artifactId>jdkman</artifactId>
-    <version>0.5.1</version>
+    <version>0.6.0</version>
     <name>jdkman</name>
     <description>Command-line manager for JDK, Maven and Gradle versions</description>
 
@@ -32,6 +32,9 @@
         <maven-assembly-plugin.version>3.8.0</maven-assembly-plugin.version>
         <exec-maven-plugin.version>3.8.0</exec-maven-plugin.version>
         <jlink.executable>${java.home}/bin/jlink</jlink.executable>
+        <!-- The assembly plugin appends "-dist"; release builds override the
+             base name with jdkman-<version>-<platform>. -->
+        <jdkman.dist.name>jdkman-${project.version}</jdkman.dist.name>
     </properties>
 
     <dependencies>
@@ -201,7 +204,7 @@
                                     <goal>single</goal>
                                 </goals>
                                 <configuration>
-                                    <finalName>${project.artifactId}-${project.version}</finalName>
+                                    <finalName>${jdkman.dist.name}</finalName>
                                     <appendAssemblyId>true</appendAssemblyId>
                                     <descriptors>
                                         <descriptor>src/assembly/dist.xml</descriptor>

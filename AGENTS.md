@@ -22,12 +22,23 @@ Build the self-contained distribution with the bundled jlink runtime:
 ./scripts/smoke-test-dist.sh target/jdkman-<version>-dist.zip
 ```
 
+On Windows, build with `.\mvnw.cmd -Pdist -DskipTests verify` and smoke test the
+archive with `.\scripts\smoke-test-dist.ps1 target\jdkman-<version>-dist.zip`.
+
 Install it locally, either from a published release or from a local archive
 (installing needs no JDK because the distribution carries its own runtime):
 
 ```sh
 ./scripts/install.sh --release
 ./scripts/install.sh target/jdkman-<version>-dist.zip
+```
+
+On Windows, install with PowerShell; it selects the `windows-x64` or
+`windows-arm64` release archive and adds `%LOCALAPPDATA%\jdkman\bin` to the user
+`PATH`:
+
+```powershell
+.\scripts\install.ps1
 ```
 
 Smoke test the packaged application against a throwaway data directory:
@@ -67,7 +78,8 @@ Update the version in `pom.xml` when behaviour changes:
 
 `./scripts/release.sh` tags the current commit with `v<version>` and pushes the
 tag; `.github/workflows/release.yml` builds the distribution for macOS (arm64,
-x64) and Linux (arm64, x64), smoke tests every archive and publishes them with
-their `.sha256` checksums as GitHub release assets. `scripts/install.sh`
-downloads the archive for the current platform, so committing and pushing the
+x64), Linux (arm64, x64) and Windows (x64, arm64), smoke tests every archive and
+publishes them with their `.sha256` checksums as GitHub release assets.
+`scripts/install.sh` downloads the archive for the current platform on Unix and
+`scripts/install.ps1` does the same on Windows, so committing and pushing the
 sources first is required.

@@ -198,6 +198,15 @@ download_release() {
         exit 1
     fi
 
+    case "$(uname -s 2>/dev/null || true)" in
+        MINGW* | MSYS* | CYGWIN*)
+            echo "jdkman: use the PowerShell installer on native Windows:" >&2
+            echo "  .\\scripts\\install.ps1" >&2
+            echo "  see README.md for the one-line download command" >&2
+            exit 1
+            ;;
+    esac
+
     tag=$TAG
     if [ "$tag" = "latest" ]; then
         tag=
@@ -208,7 +217,7 @@ download_release() {
                 | head -n 1 || true)
         if [ -z "$tag" ]; then
             echo "jdkman: cannot find the latest release of $REPO" >&2
-            echo "  pass a tag (./scripts/install.sh --release v0.5.0) or a local archive" >&2
+            echo "  pass a tag (./scripts/install.sh --release v0.6.0) or a local archive" >&2
             exit 1
         fi
     fi
@@ -301,7 +310,7 @@ case "$ARCHIVE_VERSION" in
     *-dist.tar.gz) ARCHIVE_VERSION=${ARCHIVE_VERSION%-dist.tar.gz} ;;
     *) ARCHIVE_VERSION= ;;
 esac
-# Release assets add the platform, for example 0.5.1-macos-arm64.
+# Release assets add the platform, for example 0.6.0-macos-arm64.
 ARCHIVE_VERSION=${ARCHIVE_VERSION%%-*}
 if [ -z "$ARCHIVE_VERSION" ]; then
     echo "jdkman: cannot read the version from $ARCHIVE_NAME" >&2
