@@ -56,13 +56,13 @@ jdkman-<version>/
 архив:
 
 ```sh
-./scripts/install.sh target/jdkman-0.2.1-dist.zip
+./scripts/install.sh target/jdkman-0.3.0-dist.zip
 ```
 
 Проверка архива без внешней `java`:
 
 ```sh
-./scripts/smoke-test-dist.sh target/jdkman-0.2.1-dist.zip
+./scripts/smoke-test-dist.sh target/jdkman-0.3.0-dist.zip
 ```
 
 ## Запуск
@@ -72,36 +72,36 @@ jdkman-<version>/
 ```sh
 ./mvnw spring-boot:run
 # или, после упаковки:
-java -jar target/jdkman-0.2.1.jar
+java -jar target/jdkman-0.3.0.jar
 ```
 
 Одна команда и выход (интерактивный режим отключается автоматически, если
 передана команда):
 
 ```sh
-java -jar target/jdkman-0.2.1.jar jdk list
-java -jar target/jdkman-0.2.1.jar jdk search 21
-java -jar target/jdkman-0.2.1.jar env status
-java -jar target/jdkman-0.2.1.jar doctor
+java -jar target/jdkman-0.3.0.jar jdk list
+java -jar target/jdkman-0.3.0.jar jdk search 21
+java -jar target/jdkman-0.3.0.jar env status
+java -jar target/jdkman-0.3.0.jar doctor
 ```
 
 `--version` и `--help` работают до запуска Spring:
 
 ```sh
-java -jar target/jdkman-0.2.1.jar --version
-java -jar target/jdkman-0.2.1.jar --help
+java -jar target/jdkman-0.3.0.jar --version
+java -jar target/jdkman-0.3.0.jar --help
 ```
 
 Опции `--key=value` в начале аргументов передаются Spring Boot, например:
 
 ```sh
-java -jar target/jdkman-0.2.1.jar --jdkman.home=/tmp/jdkman-home jdk list
+java -jar target/jdkman-0.3.0.jar --jdkman.home=/tmp/jdkman-home jdk list
 ```
 
 ## Команды
 
 jdkman запускается из терминала командой `jdkman` (после установки из
-дистрибутива) или `java -jar target/jdkman-0.2.1.jar`, если приложение
+дистрибутива) или `java -jar target/jdkman-0.3.0.jar`, если приложение
 запускается из собранного архива. Без аргументов открывается интерактивная
 оболочка: она выводит приглашение `shell:>` и ждёт ввода команд из таблиц
 ниже.
@@ -124,7 +124,7 @@ shell:> quit
 | Команда | Описание |
 | --- | --- |
 | `jdk list` | Список установленных JDK; `*` отмечает версию по умолчанию |
-| `jdk search [query] [--distro v] [--ea] [--all] [--refresh] [--limit n]` | Поиск доступных сборок |
+| `jdk search [query] [--distro v\|all] [--ea] [--all] [--refresh] [--limit n]` | Поиск доступных сборок |
 | `jdk install <spec> [--ea] [--force]` | Установить JDK |
 | `jdk default <id>` / `jdk default --clear` | Задать или сбросить глобальную версию по умолчанию |
 | `jdk uninstall <id>` | Удалить установленный JDK |
@@ -132,6 +132,18 @@ shell:> quit
 
 `<spec>` принимает `21`, `temurin-21`, `temurin@21`, `zulu@25`, полную версию
 вида `temurin-21.0.5+11`, а `--ea` разрешает сборки early-access.
+
+Без `--distro` поиск идёт по дистрибутиву по умолчанию (`temurin`), а
+`--distro all` опрашивает сразу все вендоры из `vendors.json`:
+
+```text
+shell:> jdk search --distro all --limit 200
+shell:> jdk search zulu@25
+```
+
+Если какой-то вендор не ответил (например, исчерпан лимит GitHub API), его имя
+выводится после таблицы строкой `Not searched: ...`, а подробности пишутся в
+`~/.jdkman/logs/jdkman.log`; остальные вендоры показываются как обычно.
 
 ### Maven и Gradle
 

@@ -77,10 +77,16 @@ public final class DistroAliases {
     /** Foojay "distro" filter. Empty means "any vendor". */
     public static String apiValue(String name) {
         String value = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
-        if (value.isEmpty() || value.equals(ALL) || value.equals("*")) {
+        if (value.isEmpty() || isAll(value)) {
             return "";
         }
         return normalize(value);
+    }
+
+    /** True for {@code all} and {@code *}: search every vendor. */
+    public static boolean isAll(String name) {
+        String value = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        return value.equals(ALL) || value.equals("*");
     }
 
     /** Alias spellings, longest first, for parsing "temurin-21.0.13". */

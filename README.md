@@ -55,13 +55,13 @@ launcher `~/.local/bin/jdkman`. Override the locations with
 `JDKMAN_INSTALL_DIR` and `JDKMAN_BIN_DIR`, or install an already built archive:
 
 ```sh
-./scripts/install.sh target/jdkman-0.2.1-dist.zip
+./scripts/install.sh target/jdkman-0.3.0-dist.zip
 ```
 
 Smoke test the archive without relying on an external `java`:
 
 ```sh
-./scripts/smoke-test-dist.sh target/jdkman-0.2.1-dist.zip
+./scripts/smoke-test-dist.sh target/jdkman-0.3.0-dist.zip
 ```
 
 ## Run
@@ -71,36 +71,36 @@ Interactive shell:
 ```sh
 ./mvnw spring-boot:run
 # or, after packaging:
-java -jar target/jdkman-0.2.1.jar
+java -jar target/jdkman-0.3.0.jar
 ```
 
 One command and exit (interactive mode is disabled automatically when a
 command is supplied):
 
 ```sh
-java -jar target/jdkman-0.2.1.jar jdk list
-java -jar target/jdkman-0.2.1.jar jdk search 21
-java -jar target/jdkman-0.2.1.jar env status
-java -jar target/jdkman-0.2.1.jar doctor
+java -jar target/jdkman-0.3.0.jar jdk list
+java -jar target/jdkman-0.3.0.jar jdk search 21
+java -jar target/jdkman-0.3.0.jar env status
+java -jar target/jdkman-0.3.0.jar doctor
 ```
 
 `--version` and `--help` work before Spring starts:
 
 ```sh
-java -jar target/jdkman-0.2.1.jar --version
-java -jar target/jdkman-0.2.1.jar --help
+java -jar target/jdkman-0.3.0.jar --version
+java -jar target/jdkman-0.3.0.jar --help
 ```
 
 Leading `--key=value` options are passed to Spring Boot, for example:
 
 ```sh
-java -jar target/jdkman-0.2.1.jar --jdkman.home=/tmp/jdkman-home jdk list
+java -jar target/jdkman-0.3.0.jar --jdkman.home=/tmp/jdkman-home jdk list
 ```
 
 ## Commands
 
 Start jdkman from a terminal with the `jdkman` command (after installing the
-distribution) or `java -jar target/jdkman-0.2.1.jar` when running the built
+distribution) or `java -jar target/jdkman-0.3.0.jar` when running the built
 archive. Without arguments it opens the interactive shell: the shell prints
 the `shell:>` prompt and waits for the commands listed below.
 
@@ -121,7 +121,7 @@ the shell. A command can also be passed on the launch line —
 | Command | Description |
 | --- | --- |
 | `jdk list` | List installed JDKs; `*` marks the default |
-| `jdk search [query] [--distro v] [--ea] [--all] [--refresh] [--limit n]` | Search available builds |
+| `jdk search [query] [--distro v\|all] [--ea] [--all] [--refresh] [--limit n]` | Search available builds |
 | `jdk install <spec> [--ea] [--force]` | Install a JDK |
 | `jdk default <id>` / `jdk default --clear` | Set or clear the global default |
 | `jdk uninstall <id>` | Delete an installed JDK |
@@ -129,6 +129,18 @@ the shell. A command can also be passed on the launch line —
 
 `<spec>` accepts `21`, `temurin-21`, `temurin@21`, `zulu@25`, a full version
 such as `temurin-21.0.5+11`, and `--ea` allows early-access builds.
+
+Without `--distro` the search uses the default distribution (`temurin`), while
+`--distro all` queries every vendor from `vendors.json` at once:
+
+```text
+shell:> jdk search --distro all --limit 200
+shell:> jdk search zulu@25
+```
+
+When a vendor cannot be reached (for example after the GitHub API rate limit is
+hit) its name is listed after the table as `Not searched: ...`, details go to
+`~/.jdkman/logs/jdkman.log`, and the other vendors are listed as usual.
 
 ### Maven and Gradle
 

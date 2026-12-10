@@ -13,6 +13,8 @@ import org.springframework.stereotype.Component;
 
 import dev.jdkman.catalog.Distribution;
 import dev.jdkman.catalog.JdkPackage;
+import dev.jdkman.domain.DistroAliases;
+import dev.jdkman.service.JdkSearchResult;
 import dev.jdkman.service.ManagerService;
 import dev.jdkman.store.Config;
 import dev.jdkman.store.InstalledJdk;
@@ -54,15 +56,21 @@ public class JdkCommands {
     public String search(
             @Argument(index = 0, defaultValue = "",
                     description = "version, distro or distro@version") String query,
-            @Option(longName = "distro", description = "filter by vendor") String distro,
+            @Option(longName = "distro",
+                    description = "filter by vendor; 'all' searches every vendor") String distro,
             @Option(longName = "ea", description = "include early-access builds") boolean ea,
             @Option(longName = "all", description = "show every build, not only the latest per major") boolean all,
             @Option(longName = "refresh", description = "ignore the catalog cache") boolean refresh,
             @Option(longName = "limit", defaultValue = "50",
                     description = "maximum number of rows") int limit) throws IOException {
-        List<JdkPackage> packages = manager.searchJdks(query, distro, ea, all, refresh);
+        JdkSearchResult result = manager.searchJdks(query, distro, ea, all, refresh);
+        List<JdkPackage> packages = result.packages();
+        String note = result.failedVendors().isEmpty()
+                ? ""
+                : "\nNot searched: " + String.join(", ", result.failedVendors())
+                        + " (see " + manager.paths().logs().resolve("jdkman.log") + ").\n";
         if (packages.isEmpty()) {
-            return "No JDK matches " + describe(query, distro) + ".";
+            return "No JDK matches " + describe(query, distro) + "." + note;
         }
         int total = packages.size();
         int max = Math.max(1, limit);
@@ -85,7 +93,7 @@ public class JdkCommands {
             table += "\nShowing " + shown.size() + " of " + total
                     + " packages. Narrow the query or raise --limit.\n";
         }
-        return table;
+        return table + note;
     }
 
     @Command(name = "install", description = "Install a JDK (for example: 'jdk install 21', "
@@ -154,7 +162,7 @@ public class JdkCommands {
             parts.add(query);
         }
         if (distro != null && !distro.isBlank()) {
-            parts.add(distro);
+            parts.add(DistroAliases.isAll(distro) ? "in any vendor" : distro);
         }
         if (parts.isEmpty()) {
             return "the current platform";
