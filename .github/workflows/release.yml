@@ -128,6 +128,7 @@ jobs:
             dist/jdkman-*-dist.zip.sha256 \
             dist/jdkman-*-dist.tar.gz \
             dist/jdkman-*-dist.tar.gz.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "jdkman ${GITHUB_REF_NAME#v}" \
             --generate-notes
