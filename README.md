@@ -1,5 +1,7 @@
 # jdkman
 
+**English** | [Русский](README.ru.md)
+
 Command-line manager for JDK, Maven and Gradle versions. It provides catalog
 handling, downloaders, installers, stores and environment management, exposed
 through Spring Shell commands.

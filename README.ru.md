@@ -1,0 +1,217 @@
+# jdkman
+
+[English](README.md) | **Русский**
+
+Менеджер версий JDK, Maven и Gradle для командной строки. Обеспечивает работу
+с каталогами, загрузку, установку, хранение и управление окружением через
+команды Spring Shell.
+
+- Java 27
+- Spring Boot 4.2
+- Spring Shell 4
+
+TUI намеренно пока не входит в этот проект.
+
+## Сборка
+
+```sh
+./mvnw verify
+```
+
+Для сборки требуется JDK 27 (`maven.compiler.release=27`). Maven wrapper
+скачивает Maven 3.9 при первом использовании.
+
+Запустить только тесты:
+
+```sh
+./mvnw test
+```
+
+## Установка со встроенной средой Java
+
+Сборка самодостаточного дистрибутива требует JDK 27, но итоговый пакет
+содержит собственный урезанный runtime Java и работает на машине, где Java
+не установлена.
+
+```sh
+./mvnw -Pdist -DskipTests verify
+./scripts/install.sh
+```
+
+Дистрибутив создаётся в `target/jdkman-<version>-dist.zip` (и `.tar.gz`)
+и содержит:
+
+```
+jdkman-<version>/
+├── jdkman.jar
+├── runtime/        jlink Java runtime (java.base, java.net.http, ...)
+└── bin/
+    ├── jdkman
+    └── jdkman.bat
+```
+
+`scripts/install.sh` распаковывает его в `~/.local/lib/jdkman` и создаёт
+лаунчер `~/.local/bin/jdkman`. Переопределить расположение можно с помощью
+`JDKMAN_INSTALL_DIR` и `JDKMAN_BIN_DIR`, а также установить уже собранный
+архив:
+
+```sh
+./scripts/install.sh target/jdkman-0.2.0-dist.zip
+```
+
+Проверка архива без внешней `java`:
+
+```sh
+./scripts/smoke-test-dist.sh target/jdkman-0.2.0-dist.zip
+```
+
+## Запуск
+
+Интерактивная оболочка:
+
+```sh
+./mvnw spring-boot:run
+# или, после упаковки:
+java -jar target/jdkman-0.2.0.jar
+```
+
+Одна команда и выход (интерактивный режим отключается автоматически, если
+передана команда):
+
+```sh
+java -jar target/jdkman-0.2.0.jar jdk list
+java -jar target/jdkman-0.2.0.jar jdk search 21
+java -jar target/jdkman-0.2.0.jar env status
+java -jar target/jdkman-0.2.0.jar doctor
+```
+
+`--version` и `--help` работают до запуска Spring:
+
+```sh
+java -jar target/jdkman-0.2.0.jar --version
+java -jar target/jdkman-0.2.0.jar --help
+```
+
+Опции `--key=value` в начале аргументов передаются Spring Boot, например:
+
+```sh
+java -jar target/jdkman-0.2.0.jar --jdkman.home=/tmp/jdkman-home jdk list
+```
+
+## Команды
+
+### JDK
+
+| Команда | Описание |
+| --- | --- |
+| `jdk list` | Список установленных JDK; `*` отмечает версию по умолчанию |
+| `jdk search [query] [--distro v] [--ea] [--all] [--refresh] [--limit n]` | Поиск доступных сборок |
+| `jdk install <spec> [--ea] [--force]` | Установить JDK |
+| `jdk default <id>` / `jdk default --clear` | Задать или сбросить глобальную версию по умолчанию |
+| `jdk uninstall <id>` | Удалить установленный JDK |
+| `jdk distros [--refresh]` | Показать известные дистрибутивы |
+
+`<spec>` принимает `21`, `temurin-21`, `temurin@21`, `zulu@25`, полную версию
+вида `temurin-21.0.5+11`, а `--ea` разрешает сборки early-access.
+
+### Maven и Gradle
+
+| Команда | Описание |
+| --- | --- |
+| `tool list [maven\|gradle\|all]` | Список установленных версий |
+| `tool available <maven\|gradle> [--limit n]` | Список версий из каталога |
+| `tool install <maven\|gradle> <version> [--force]` | Установить версию |
+| `tool default <maven\|gradle> <version>` | Задать глобальную версию по умолчанию |
+| `tool unset <maven\|gradle>` | Сбросить глобальную версию по умолчанию |
+| `tool uninstall <maven\|gradle> <version>` | Удалить версию |
+
+### Окружение и диагностика
+
+| Команда | Описание |
+| --- | --- |
+| `env status` | Показать текущие ссылки JDK/Maven/Gradle и `JAVA_HOME` |
+| `env activate [--shell sh\|powershell\|cmd]` | Создать скрипт активации и вывести команду его подключения |
+| `env init [--shell ...] [--profile path]` | Добавить блок в профиль оболочки |
+| `env uninstall [--shell ...] [--profile path]` | Удалить блок из профиля оболочки |
+| `env scripts` | Перегенерировать `env.sh`, `env.ps1` и `env.cmd` |
+| `doctor [-v]` | Диагностика установки и окружения |
+
+Пример первого запуска:
+
+```sh
+jdk search 21
+jdk install temurin-21
+jdk default temurin-21.0.13.1+2
+env init
+env activate
+source ~/.jdkman/activate.sh
+```
+
+## Каталог данных
+
+По умолчанию всё хранится в `~/.jdkman`:
+
+```
+~/.jdkman/
+├── jdks/             установленные JDK
+├── tools/            установленные версии Maven и Gradle
+├── downloads/        кэш архивов
+├── cache/            кэш каталогов
+├── logs/jdkman.log   лог приложения
+├── shell/            сгенерированные env.sh / env.ps1 / env.cmd
+├── current -> ...    ссылка на глобальный JDK
+├── current-maven -> ...
+├── current-gradle -> ...
+├── config.json       значения по умолчанию
+├── vendors.json      редактируемые определения вендоров
+├── global.json       состояние глобального окружения JDK
+└── toolenv.json      состояние окружения Maven/Gradle
+```
+
+Переопределить домашний каталог можно с помощью `JDKMAN_HOME` или
+`--jdkman.home=<dir>`.
+
+## Конфигурация
+
+`src/main/resources/application.yml` содержит значения по умолчанию:
+
+| Свойство | Переменная окружения | Значение по умолчанию |
+| --- | --- | --- |
+| `jdkman.home` | `JDKMAN_HOME` | `~/.jdkman` |
+| `jdkman.catalog.jdk-provider` | `JDKMAN_JDK_PROVIDER` | `auto` (`auto`, `adoptium`, `foojay`) |
+| `jdkman.catalog.foojay-base-url` | | `https://api.foojay.io` |
+| `jdkman.catalog.adoptium-base-url` | | `https://api.adoptium.net` |
+| `jdkman.catalog.maven-base-url` | | Maven Central |
+| `jdkman.catalog.gradle-base-url` | | `https://services.gradle.org` |
+
+Вендоры на основе GitHub (SAP Machine, Semeru, Liberica, Dragonwell, Kona,
+GraalVM) используют `JDKMAN_GITHUB_TOKEN` или `GITHUB_TOKEN`, если они заданы,
+чтобы не упираться в лимиты анонимных запросов.
+
+Вендоры читаются из `~/.jdkman/vendors.json`. Файл создаётся со встроенными
+значениями по умолчанию при первом запуске и никогда не перезаписывается.
+
+## Структура проекта
+
+```
+src/main/java/dev/jdkman/
+├── archive/    распаковка zip/tar.gz
+├── catalog/    каталоги Foojay, Adoptium, Zulu, Corretto, Microsoft, GitHub, Maven, Gradle
+├── config/     конфигурация и свойства Spring
+├── domain/     версии, платформы, реестр инструментов
+├── doctor/     диагностика
+├── env/        глобальные ссылки JDK/инструментов, PATH и интеграция с оболочкой
+├── fetch/      HTTP-клиент, загрузчик, проверка контрольных сумм
+├── install/    установщики JDK и инструментов
+├── service/    ManagerService: операции приложения, используемые командами
+├── shell/      классы команд Spring Shell
+└── store/      JSON-хранилища и структура каталогов
+
+src/assembly/   дескриптор сборки dist-архива
+src/dist/bin/   лаунчеры внутри дистрибутива со встроенным runtime
+scripts/        вспомогательные скрипты сборки, установки и smoke-тестов
+```
+
+`ManagerService` содержит поведение, которое выполнял старый TUI
+`EffectExecutor`; команды только разбирают аргументы и форматируют вывод.
+Это позволяет будущему TUI переиспользовать тот же слой сервисов.
