@@ -27,12 +27,12 @@ try {
     }
 
     $launcher = Join-Path $dist.FullName 'bin\jdkman.bat'
-    $home = Join-Path $tmp 'home'
-    New-Item -ItemType Directory -Path $home | Out-Null
+    $homeDir = Join-Path $tmp 'home'
+    New-Item -ItemType Directory -Path $homeDir | Out-Null
 
     # Empty environment: no JAVA_HOME, no java on PATH.
     $env:JAVA_HOME = ''
-    $env:JDKMAN_HOME = Join-Path $home '.jdkman'
+    $env:JDKMAN_HOME = Join-Path $homeDir '.jdkman'
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 
     & $launcher --version
@@ -40,12 +40,12 @@ try {
         throw 'jdkman: --version failed'
     }
 
-    & $launcher "--jdkman.home=$home\.jdkman" jdk list
+    & $launcher "--jdkman.home=$homeDir\.jdkman" jdk list
     if ($LASTEXITCODE -ne 0) {
         throw 'jdkman: jdk list failed'
     }
 
-    & $launcher "--jdkman.home=$home\.jdkman" doctor | Out-Null
+    & $launcher "--jdkman.home=$homeDir\.jdkman" doctor | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw 'jdkman: doctor failed'
     }
