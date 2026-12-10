@@ -1,0 +1,173 @@
+# jdkman
+
+Command-line manager for JDK, Maven and Gradle versions. It is a shell-first
+port of the service layer of `sdktui`: the same catalogs, downloaders,
+installers, stores and environment handling, exposed through Spring Shell
+commands instead of a TUI.
+
+- Java 27
+- Spring Boot 4.2
+- Spring Shell 4
+
+The TUI is intentionally not part of this project yet.
+
+## Build
+
+```sh
+./mvnw verify
+```
+
+The build requires JDK 27 (`maven.compiler.release=27`). The Maven wrapper
+downloads Maven 3.9 on first use.
+
+Run the tests only:
+
+```sh
+./mvnw test
+```
+
+## Run
+
+Interactive shell:
+
+```sh
+./mvnw spring-boot:run
+# or, after packaging:
+java -jar target/jdkman-0.1.0.jar
+```
+
+One command and exit (interactive mode is disabled automatically when a
+command is supplied):
+
+```sh
+java -jar target/jdkman-0.1.0.jar jdk list
+java -jar target/jdkman-0.1.0.jar jdk search 21
+java -jar target/jdkman-0.1.0.jar env status
+java -jar target/jdkman-0.1.0.jar doctor
+```
+
+`--version` and `--help` work before Spring starts:
+
+```sh
+java -jar target/jdkman-0.1.0.jar --version
+java -jar target/jdkman-0.1.0.jar --help
+```
+
+Leading `--key=value` options are passed to Spring Boot, for example:
+
+```sh
+java -jar target/jdkman-0.1.0.jar --jdkman.home=/tmp/jdkman-home jdk list
+```
+
+## Commands
+
+### JDK
+
+| Command | Description |
+| --- | --- |
+| `jdk list` | List installed JDKs; `*` marks the default |
+| `jdk search [query] [--distro v] [--ea] [--all] [--refresh] [--limit n]` | Search available builds |
+| `jdk install <spec> [--ea] [--force]` | Install a JDK |
+| `jdk default <id>` / `jdk default --clear` | Set or clear the global default |
+| `jdk uninstall <id>` | Delete an installed JDK |
+| `jdk distros [--refresh]` | List known distributions |
+
+`<spec>` accepts `21`, `temurin-21`, `temurin@21`, `zulu@25`, a full version
+such as `temurin-21.0.5+11`, and `--ea` allows early-access builds.
+
+### Maven and Gradle
+
+| Command | Description |
+| --- | --- |
+| `tool list [maven\|gradle\|all]` | List installed versions |
+| `tool available <maven\|gradle> [--limit n]` | List catalog versions |
+| `tool install <maven\|gradle> <version> [--force]` | Install a version |
+| `tool default <maven\|gradle> <version>` | Set the global default |
+| `tool unset <maven\|gradle>` | Clear the global default |
+| `tool uninstall <maven\|gradle> <version>` | Delete a version |
+
+### Environment and diagnostics
+
+| Command | Description |
+| --- | --- |
+| `env status` | Show the current JDK/Maven/Gradle links and `JAVA_HOME` |
+| `env activate [--shell sh\|powershell\|cmd]` | Write the activate script and print how to source it |
+| `env init [--shell ...] [--profile path]` | Install a block into the shell profile |
+| `env uninstall [--shell ...] [--profile path]` | Remove the block from the shell profile |
+| `env scripts` | Regenerate `env.sh`, `env.ps1` and `env.cmd` |
+| `doctor [-v]` | Diagnose the installation and environment |
+
+Example first run:
+
+```sh
+jdk search 21
+jdk install temurin-21
+jdk default temurin-21.0.13.1+2
+env init
+env activate
+source ~/.jdkman/activate.sh
+```
+
+## Data directory
+
+Everything is stored below `~/.jdkman` by default:
+
+```
+~/.jdkman/
+├── jdks/             installed JDKs
+├── tools/            installed Maven and Gradle versions
+├── downloads/        cached archives
+├── cache/            catalog caches
+├── logs/jdkman.log   application log
+├── shell/            generated env.sh / env.ps1 / env.cmd
+├── current -> ...    global JDK link
+├── current-maven -> ...
+├── current-gradle -> ...
+├── config.json       defaults
+├── vendors.json      editable vendor definitions
+├── global.json       global JDK environment state
+└── toolenv.json      Maven/Gradle environment state
+```
+
+Override the home with `JDKMAN_HOME` or `--jdkman.home=<dir>`.
+
+## Configuration
+
+`src/main/resources/application.yml` contains the defaults:
+
+| Property | Environment variable | Default |
+| --- | --- | --- |
+| `jdkman.home` | `JDKMAN_HOME` | `~/.jdkman` |
+| `jdkman.catalog.jdk-provider` | `JDKMAN_JDK_PROVIDER` | `auto` (`auto`, `adoptium`, `foojay`) |
+| `jdkman.catalog.foojay-base-url` | | `https://api.foojay.io` |
+| `jdkman.catalog.adoptium-base-url` | | `https://api.adoptium.net` |
+| `jdkman.catalog.maven-base-url` | | Maven Central |
+| `jdkman.catalog.gradle-base-url` | | `https://services.gradle.org` |
+
+GitHub-backed vendors (SAP Machine, Semeru, Liberica, Dragonwell, Kona,
+GraalVM) use `JDKMAN_GITHUB_TOKEN` or `GITHUB_TOKEN` when present to avoid
+anonymous rate limits.
+
+Vendors are read from `~/.jdkman/vendors.json`. The file is created with the
+built-in defaults on first run and is never overwritten.
+
+## Project layout
+
+```
+src/main/java/dev/jdkman/
+├── archive/    zip/tar.gz extraction
+├── catalog/    Foojay, Adoptium, Zulu, Corretto, Microsoft, GitHub, Maven, Gradle catalogs
+├── config/     Spring configuration and properties
+├── domain/     versions, platforms, tool registry
+├── doctor/     diagnostics
+├── env/        global JDK/tool links, PATH and shell integration
+├── fetch/      HTTP client, downloader, checksum verification
+├── install/    JDK and tool installers
+├── service/    ManagerService: application operations used by commands
+├── shell/      Spring Shell command classes
+└── store/      JSON stores and directory layout
+```
+
+`ManagerService` contains the behaviour that the old TUI `EffectExecutor`
+performed; commands only parse arguments and format output. This keeps a
+future TUI able to reuse the same service layer.
