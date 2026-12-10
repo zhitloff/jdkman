@@ -13,7 +13,7 @@
 
     <groupId>dev.jdkman</groupId>
     <artifactId>jdkman</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
     <name>jdkman</name>
     <description>Command-line manager for JDK, Maven and Gradle versions</description>
 

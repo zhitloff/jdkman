@@ -36,8 +36,10 @@ and running jdkman needs no JDK at all. On any machine with `curl`:
 curl -fsSL https://raw.githubusercontent.com/zhitloff/jdkman/master/scripts/install.sh | sh
 ```
 
-This downloads the latest release, verifies its SHA-256 checksum and installs it
-to `~/.local/lib/jdkman` with the launcher `~/.local/bin/jdkman`.
+This downloads the latest release for this machine (macOS or Linux, arm64 or
+x64), verifies its SHA-256 checksum and installs it to `~/.local/lib/jdkman`
+with the launcher `~/.local/bin/jdkman`. Each release ships a separate archive
+per platform because the bundled runtime is native to it.
 
 From a checkout:
 
@@ -74,8 +76,9 @@ Smoke test an archive without relying on an external `java`:
 ### Publish a release
 
 Push the sources, then tag the version from `pom.xml`; GitHub Actions builds the
-distribution, checks the tag against `pom.xml`, smoke tests it and attaches the
-archives with their `.sha256` checksums:
+distribution for macOS (arm64, x64) and Linux (arm64, x64), checks the tag
+against `pom.xml`, smoke tests every archive and attaches them with their
+`.sha256` checksums:
 
 ```sh
 git push origin master

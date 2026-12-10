@@ -8,7 +8,9 @@
 #   ./scripts/install.sh <archive>          install an already built
 #                                           jdkman-<version>-dist.zip
 #   ./scripts/install.sh --release [tag]    download a published release
-#                                           (the latest when no tag is given)
+#                                           (the latest when no tag is given);
+#                                           the archive for this platform
+#                                           (macos/linux, arm64/x64) is chosen
 #   ./scripts/install.sh --build            force a local build (needs JDK 27)
 #
 # Environment:
@@ -106,6 +108,22 @@ java_feature() {
     "$1" -version 2>&1 | sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p' | head -n 1
 }
 
+# Platform label used in the published archive names, for example macos-arm64.
+host_platform() {
+    host_os=$(uname -s 2>/dev/null || echo unknown)
+    host_arch=$(uname -m 2>/dev/null || echo unknown)
+    case "$host_os" in
+        Darwin) host_os=macos ;;
+        Linux) host_os=linux ;;
+        *) host_os=$(printf '%s' "$host_os" | tr '[:upper:]' '[:lower:]') ;;
+    esac
+    case "$host_arch" in
+        arm64 | aarch64) host_arch=arm64 ;;
+        x86_64 | amd64) host_arch=x64 ;;
+    esac
+    printf '%s-%s\n' "$host_os" "$host_arch"
+}
+
 # Keep JAVA_HOME when it is a JDK 27, otherwise look for one managed by jdkman.
 select_build_jdk() {
     if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ] \
@@ -196,19 +214,45 @@ download_release() {
     fi
 
     version=${tag#v}
+    platform=$(host_platform)
+    case "$platform" in
+        macos-arm64 | macos-x64 | linux-arm64 | linux-x64) ;;
+        *)
+            echo "jdkman: release $tag has no runtime for this platform ($platform)" >&2
+            echo "  build from a checkout instead: ./scripts/install.sh --build" >&2
+            exit 1
+            ;;
+    esac
+
     if command -v unzip >/dev/null 2>&1; then
-        filename="jdkman-$version-dist.zip"
+        ext=zip
     elif command -v tar >/dev/null 2>&1; then
-        filename="jdkman-$version-dist.tar.gz"
+        ext=tar.gz
     else
         echo "jdkman: unzip or tar is required to extract the distribution" >&2
         exit 1
     fi
+    filename="jdkman-$version-$platform-dist.$ext"
     url="https://github.com/$REPO/releases/download/$tag/$filename"
-    echo "Downloading jdkman $version from $REPO..."
+    echo "Downloading jdkman $version for $platform from $REPO..."
     if ! curl -fL --retry 2 --connect-timeout 20 -o "$TMP/$filename" "$url"; then
-        echo "jdkman: cannot download $url" >&2
-        exit 1
+        rm -f "$TMP/$filename"
+        # Releases up to v0.5.0 carried a single archive built on Linux x86-64.
+        if [ "$platform" = "linux-x64" ]; then
+            filename="jdkman-$version-dist.$ext"
+            url="https://github.com/$REPO/releases/download/$tag/$filename"
+            echo "No $platform asset in $tag; trying $filename..."
+            if ! curl -fL --retry 2 --connect-timeout 20 -o "$TMP/$filename" "$url"; then
+                rm -f "$TMP/$filename"
+                echo "jdkman: cannot download $url" >&2
+                exit 1
+            fi
+        else
+            echo "jdkman: release $tag has no distribution for $platform" >&2
+            echo "  expected asset: $filename" >&2
+            echo "  build from a checkout instead: ./scripts/install.sh --build" >&2
+            exit 1
+        fi
     fi
     if curl -fsSL --connect-timeout 20 -o "$TMP/$filename.sha256" "$url.sha256" 2>/dev/null; then
         verify_checksum "$TMP/$filename" "$TMP/$filename.sha256"
@@ -257,6 +301,8 @@ case "$ARCHIVE_VERSION" in
     *-dist.tar.gz) ARCHIVE_VERSION=${ARCHIVE_VERSION%-dist.tar.gz} ;;
     *) ARCHIVE_VERSION= ;;
 esac
+# Release assets add the platform, for example 0.5.1-macos-arm64.
+ARCHIVE_VERSION=${ARCHIVE_VERSION%%-*}
 if [ -z "$ARCHIVE_VERSION" ]; then
     echo "jdkman: cannot read the version from $ARCHIVE_NAME" >&2
     exit 1
@@ -284,6 +330,20 @@ if [ -z "$SRC" ] || [ ! -x "$SRC/bin/jdkman" ]; then
     echo "jdkman: unexpected archive layout" >&2
     exit 1
 fi
+
+# Check the archive before replacing a working installation: a distribution
+# built for another platform carries a runtime that cannot be executed here.
+REPORTED=$("$SRC/bin/jdkman" --version 2>/dev/null || true)
+case "$REPORTED" in
+    *"$ARCHIVE_VERSION"*) ;;
+    *)
+        echo "jdkman: $ARCHIVE_NAME cannot run on this machine ($(host_platform))." >&2
+        echo "  The archive bundles a Java runtime for another platform." >&2
+        echo "  Install the release for this platform, or build locally with JDK 27:" >&2
+        echo "    ./scripts/install.sh --build" >&2
+        exit 1
+        ;;
+esac
 
 mkdir -p "$BIN_DIR" "$(dirname -- "$INSTALL_DIR")"
 STAGE="$INSTALL_DIR.stage.$$"

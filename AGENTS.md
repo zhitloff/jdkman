@@ -66,7 +66,8 @@ Update the version in `pom.xml` when behaviour changes:
 ## Releases
 
 `./scripts/release.sh` tags the current commit with `v<version>` and pushes the
-tag; `.github/workflows/release.yml` builds the distribution, smoke tests it and
-publishes the archives with their `.sha256` checksums as GitHub release assets.
-`scripts/install.sh` downloads them, so committing and pushing the sources first
-is required.
+tag; `.github/workflows/release.yml` builds the distribution for macOS (arm64,
+x64) and Linux (arm64, x64), smoke tests every archive and publishes them with
+their `.sha256` checksums as GitHub release assets. `scripts/install.sh`
+downloads the archive for the current platform, so committing and pushing the
+sources first is required.
