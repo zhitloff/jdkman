@@ -56,13 +56,13 @@ jdkman-<version>/
 архив:
 
 ```sh
-./scripts/install.sh target/jdkman-0.2.0-dist.zip
+./scripts/install.sh target/jdkman-0.2.1-dist.zip
 ```
 
 Проверка архива без внешней `java`:
 
 ```sh
-./scripts/smoke-test-dist.sh target/jdkman-0.2.0-dist.zip
+./scripts/smoke-test-dist.sh target/jdkman-0.2.1-dist.zip
 ```
 
 ## Запуск
@@ -72,33 +72,52 @@ jdkman-<version>/
 ```sh
 ./mvnw spring-boot:run
 # или, после упаковки:
-java -jar target/jdkman-0.2.0.jar
+java -jar target/jdkman-0.2.1.jar
 ```
 
 Одна команда и выход (интерактивный режим отключается автоматически, если
 передана команда):
 
 ```sh
-java -jar target/jdkman-0.2.0.jar jdk list
-java -jar target/jdkman-0.2.0.jar jdk search 21
-java -jar target/jdkman-0.2.0.jar env status
-java -jar target/jdkman-0.2.0.jar doctor
+java -jar target/jdkman-0.2.1.jar jdk list
+java -jar target/jdkman-0.2.1.jar jdk search 21
+java -jar target/jdkman-0.2.1.jar env status
+java -jar target/jdkman-0.2.1.jar doctor
 ```
 
 `--version` и `--help` работают до запуска Spring:
 
 ```sh
-java -jar target/jdkman-0.2.0.jar --version
-java -jar target/jdkman-0.2.0.jar --help
+java -jar target/jdkman-0.2.1.jar --version
+java -jar target/jdkman-0.2.1.jar --help
 ```
 
 Опции `--key=value` в начале аргументов передаются Spring Boot, например:
 
 ```sh
-java -jar target/jdkman-0.2.0.jar --jdkman.home=/tmp/jdkman-home jdk list
+java -jar target/jdkman-0.2.1.jar --jdkman.home=/tmp/jdkman-home jdk list
 ```
 
 ## Команды
+
+jdkman запускается из терминала командой `jdkman` (после установки из
+дистрибутива) или `java -jar target/jdkman-0.2.1.jar`, если приложение
+запускается из собранного архива. Без аргументов открывается интерактивная
+оболочка: она выводит приглашение `shell:>` и ждёт ввода команд из таблиц
+ниже.
+
+```text
+$ jdkman
+shell:> jdk list
+shell:> jdk search 21
+shell:> quit
+```
+
+Команды вводятся по одной прямо в приглашении `shell:>` и выполняются сразу
+(приглашение появляется снова). `help` показывает список всех команд,
+`quit` или `exit` закрывают оболочку. Команду можно передать и в строке
+запуска — `jdkman jdk list` — тогда jdkman выполнит её и завершится без
+приглашения.
 
 ### JDK
 

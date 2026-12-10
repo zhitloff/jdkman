@@ -55,13 +55,13 @@ launcher `~/.local/bin/jdkman`. Override the locations with
 `JDKMAN_INSTALL_DIR` and `JDKMAN_BIN_DIR`, or install an already built archive:
 
 ```sh
-./scripts/install.sh target/jdkman-0.2.0-dist.zip
+./scripts/install.sh target/jdkman-0.2.1-dist.zip
 ```
 
 Smoke test the archive without relying on an external `java`:
 
 ```sh
-./scripts/smoke-test-dist.sh target/jdkman-0.2.0-dist.zip
+./scripts/smoke-test-dist.sh target/jdkman-0.2.1-dist.zip
 ```
 
 ## Run
@@ -71,33 +71,50 @@ Interactive shell:
 ```sh
 ./mvnw spring-boot:run
 # or, after packaging:
-java -jar target/jdkman-0.2.0.jar
+java -jar target/jdkman-0.2.1.jar
 ```
 
 One command and exit (interactive mode is disabled automatically when a
 command is supplied):
 
 ```sh
-java -jar target/jdkman-0.2.0.jar jdk list
-java -jar target/jdkman-0.2.0.jar jdk search 21
-java -jar target/jdkman-0.2.0.jar env status
-java -jar target/jdkman-0.2.0.jar doctor
+java -jar target/jdkman-0.2.1.jar jdk list
+java -jar target/jdkman-0.2.1.jar jdk search 21
+java -jar target/jdkman-0.2.1.jar env status
+java -jar target/jdkman-0.2.1.jar doctor
 ```
 
 `--version` and `--help` work before Spring starts:
 
 ```sh
-java -jar target/jdkman-0.2.0.jar --version
-java -jar target/jdkman-0.2.0.jar --help
+java -jar target/jdkman-0.2.1.jar --version
+java -jar target/jdkman-0.2.1.jar --help
 ```
 
 Leading `--key=value` options are passed to Spring Boot, for example:
 
 ```sh
-java -jar target/jdkman-0.2.0.jar --jdkman.home=/tmp/jdkman-home jdk list
+java -jar target/jdkman-0.2.1.jar --jdkman.home=/tmp/jdkman-home jdk list
 ```
 
 ## Commands
+
+Start jdkman from a terminal with the `jdkman` command (after installing the
+distribution) or `java -jar target/jdkman-0.2.1.jar` when running the built
+archive. Without arguments it opens the interactive shell: the shell prints
+the `shell:>` prompt and waits for the commands listed below.
+
+```text
+$ jdkman
+shell:> jdk list
+shell:> jdk search 21
+shell:> quit
+```
+
+Commands are typed one at a time at the `shell:>` prompt and run immediately
+(the prompt comes back). `help` lists every command, `quit` or `exit` closes
+the shell. A command can also be passed on the launch line —
+`jdkman jdk list` — and then jdkman runs it and exits without the prompt.
 
 ### JDK
 
