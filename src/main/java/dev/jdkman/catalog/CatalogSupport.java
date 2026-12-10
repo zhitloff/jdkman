@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -16,8 +17,39 @@ import dev.jdkman.fetch.FetchException;
 final class CatalogSupport {
 
     static final Set<Integer> LTS_FEATURES = Set.of(8, 11, 17, 21, 25);
+    static final Set<String> COMMON_ARCHS = Set.of("x64", "aarch64", "x86");
+    static final Set<String> MODERN_ARCHS = Set.of("x64", "aarch64");
 
     private CatalogSupport() {
+    }
+
+    /** Canonical OS key: {@code macos}, {@code windows} or {@code linux}. */
+    static String osKey(String os) {
+        return switch (os == null ? "" : os.toLowerCase(Locale.ROOT)) {
+            case "macos", "mac", "darwin" -> "macos";
+            case "windows" -> "windows";
+            case "linux" -> "linux";
+            default -> null;
+        };
+    }
+
+    /** Canonical CPU architecture key or {@code null} for an unknown architecture. */
+    static String archKey(String arch) {
+        return switch (arch == null ? "" : arch.toLowerCase(Locale.ROOT)) {
+            case "x64", "amd64", "x86_64" -> "x64";
+            case "aarch64", "arm64" -> "aarch64";
+            case "x86", "i386", "i686" -> "x86";
+            case "ppc64le" -> "ppc64le";
+            case "s390x" -> "s390x";
+            case "arm" -> "arm";
+            default -> null;
+        };
+    }
+
+    /** Architecture key, provided the vendor publishes builds for it. */
+    static String archKey(String arch, Set<String> supported) {
+        String key = archKey(arch);
+        return key != null && supported.contains(key) ? key : null;
     }
 
     static boolean supports(String distro, String distribution) {

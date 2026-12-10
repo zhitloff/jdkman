@@ -486,25 +486,15 @@ public final class AdoptiumJdkCatalog implements JdkCatalog {
     }
 
     private static String adoptiumOs(String os) {
-        return switch (os == null ? "" : os.toLowerCase(Locale.ROOT)) {
-            case "macos", "mac", "darwin" -> "mac";
-            case "windows" -> "windows";
-            case "linux" -> "linux";
-            case "aix" -> "aix";
-            default -> null;
-        };
+        if ("aix".equalsIgnoreCase(os)) {
+            return "aix";
+        }
+        String key = CatalogSupport.osKey(os);
+        return "macos".equals(key) ? "mac" : key;
     }
 
     private static String adoptiumArch(String arch) {
-        return switch (arch == null ? "" : arch.toLowerCase(Locale.ROOT)) {
-            case "x64", "amd64", "x86_64" -> "x64";
-            case "aarch64", "arm64" -> "aarch64";
-            case "x86", "i386", "i686" -> "x86";
-            case "ppc64le" -> "ppc64le";
-            case "s390x" -> "s390x";
-            case "arm" -> "arm";
-            default -> null;
-        };
+        return CatalogSupport.archKey(arch);
     }
 
     private static IOException unwrap(ExecutionException exception) {

@@ -3,8 +3,8 @@
 ## Project
 
 `jdkman` is a Java 27 / Spring Boot 4 / Spring Shell 4 command-line manager for
-JDK, Maven and Gradle versions. It is a shell-first port of the `sdktui`
-service layer; the TUI is not part of this project yet.
+JDK, Maven and Gradle versions. It exposes JDK, Maven and Gradle management
+through Spring Shell commands; a TUI is not part of this project yet.
 
 ## Build and test
 

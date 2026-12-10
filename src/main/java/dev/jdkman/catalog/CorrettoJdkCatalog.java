@@ -1,7 +1,6 @@
 package dev.jdkman.catalog;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.regex.Pattern;
 
 import dev.jdkman.fetch.HttpFetcher;
@@ -71,22 +70,12 @@ public final class CorrettoJdkCatalog extends AliasJdkCatalog {
 
     @Override
     protected String mapOs(String os) {
-        return switch (os == null ? "" : os.toLowerCase(Locale.ROOT)) {
-            case "macos", "mac", "darwin" -> "macos";
-            case "windows" -> "windows";
-            case "linux" -> "linux";
-            default -> null;
-        };
+        return CatalogSupport.osKey(os);
     }
 
     @Override
     protected String mapArch(String arch) {
-        return switch (arch == null ? "" : arch.toLowerCase(Locale.ROOT)) {
-            case "x64", "amd64", "x86_64" -> "x64";
-            case "aarch64", "arm64" -> "aarch64";
-            case "x86", "i386", "i686" -> "x86";
-            default -> null;
-        };
+        return CatalogSupport.archKey(arch, CatalogSupport.COMMON_ARCHS);
     }
 
     @Override

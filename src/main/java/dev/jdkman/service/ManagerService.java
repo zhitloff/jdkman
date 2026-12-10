@@ -2,9 +2,7 @@ package dev.jdkman.service;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.stereotype.Service;
@@ -19,16 +17,11 @@ import dev.jdkman.catalog.ToolCatalogRegistry;
 import dev.jdkman.catalog.ToolVersion;
 import dev.jdkman.catalog.ToolVersions;
 import dev.jdkman.domain.DistroAliases;
-import dev.jdkman.domain.Platform;
 import dev.jdkman.domain.ToolRegistry;
 import dev.jdkman.domain.VersionSpec;
 import dev.jdkman.doctor.DoctorReport;
 import dev.jdkman.doctor.DoctorService;
-import dev.jdkman.env.GlobalEnv;
-import dev.jdkman.env.PathList;
 import dev.jdkman.env.Shell;
-import dev.jdkman.env.ShellIntegration;
-import dev.jdkman.env.ToolEnv;
 import dev.jdkman.fetch.CancellationToken;
 import dev.jdkman.fetch.ProgressListener;
 import dev.jdkman.install.InstallException;
@@ -57,13 +50,9 @@ public class ManagerService {
     private final ToolCatalogRegistry toolCatalogs;
     private final JdkInstaller jdkInstaller;
     private final ToolInstaller toolInstaller;
-    private final GlobalEnv globalEnv;
-    private final ToolEnv toolEnv;
     private final DoctorService doctorService;
     private final DistroCatalog distroCatalog;
-    private final ShellIntegration shells;
-    private final PathList pathList;
-    private final Platform platform;
+    private final EnvironmentService environment;
 
     public ManagerService(
             Paths paths,
@@ -74,13 +63,9 @@ public class ManagerService {
             ToolCatalogRegistry toolCatalogs,
             JdkInstaller jdkInstaller,
             ToolInstaller toolInstaller,
-            GlobalEnv globalEnv,
-            ToolEnv toolEnv,
             DoctorService doctorService,
             DistroCatalog distroCatalog,
-            ShellIntegration shells,
-            PathList pathList,
-            Platform platform) {
+            EnvironmentService environment) {
         this.paths = Objects.requireNonNull(paths, "paths");
         this.configs = Objects.requireNonNull(configs, "configs");
         this.jdks = Objects.requireNonNull(jdks, "jdks");
@@ -89,13 +74,9 @@ public class ManagerService {
         this.toolCatalogs = Objects.requireNonNull(toolCatalogs, "toolCatalogs");
         this.jdkInstaller = Objects.requireNonNull(jdkInstaller, "jdkInstaller");
         this.toolInstaller = Objects.requireNonNull(toolInstaller, "toolInstaller");
-        this.globalEnv = Objects.requireNonNull(globalEnv, "globalEnv");
-        this.toolEnv = Objects.requireNonNull(toolEnv, "toolEnv");
         this.doctorService = Objects.requireNonNull(doctorService, "doctorService");
         this.distroCatalog = Objects.requireNonNull(distroCatalog, "distroCatalog");
-        this.shells = Objects.requireNonNull(shells, "shells");
-        this.pathList = Objects.requireNonNull(pathList, "pathList");
-        this.platform = Objects.requireNonNull(platform, "platform");
+        this.environment = Objects.requireNonNull(environment, "environment");
     }
 
     // --- JDKs -------------------------------------------------------------
@@ -123,7 +104,7 @@ public class ManagerService {
                 selected,
                 spec.version(),
                 ea,
-                platform.arch(),
+                environment.platform().arch(),
                 null,
                 null,
                 null,
@@ -144,8 +125,8 @@ public class ManagerService {
     public InstalledJdk installJdk(
             String spec, boolean ea, boolean force, ProgressListener listener) throws IOException {
         VersionSpec version = VersionSpec.parse(spec);
-        JdkPlan plan = jdkInstaller.plan(
-                new InstallRequest(version.distro(), version.version(), ea, platform.arch()));
+        JdkPlan plan = jdkInstaller.plan(new InstallRequest(
+                version.distro(), version.version(), ea, environment.platform().arch()));
         return jdkInstaller.execute(plan, force, new CancellationToken(), listener);
     }
 
@@ -156,10 +137,8 @@ public class ManagerService {
         if (jdk.id().equalsIgnoreCase(config.defaultJdk())) {
             configs.save(config.withoutDefault());
         }
-        GlobalEnv.Status status = globalEnv.inspect();
-        if (status.linkExists()
-                && pathList.samePath(status.linkTarget(), jdk.path().toString())) {
-            globalEnv.disable();
+        if (environment.isJdkLinked(jdk)) {
+            environment.disableJdk();
         }
         jdks.delete(jdk.id());
     }
@@ -168,11 +147,11 @@ public class ManagerService {
         InstalledJdk jdk = jdks.byId(id)
                 .orElseThrow(() -> new InstallException("JDK " + id + " is not installed"));
         configs.save(configs.load().withDefault(jdk.id()));
-        globalEnv.enable(jdk);
+        environment.enableJdk(jdk);
     }
 
     public void clearDefaultJdk() throws IOException {
-        globalEnv.disable();
+        environment.disableJdk();
         configs.save(configs.load().withoutDefault());
     }
 
@@ -204,10 +183,8 @@ public class ManagerService {
         if (tool.version().equalsIgnoreCase(config.tools().get(toolId))) {
             configs.save(config.withoutTool(toolId));
         }
-        ToolEnv.ToolStatus status = toolEnv.inspect(toolId);
-        if (status.linkExists()
-                && pathList.samePath(status.linkTarget(), tool.path().toString())) {
-            toolEnv.disable(toolId);
+        if (environment.isToolLinked(toolId, tool)) {
+            environment.disableTool(toolId);
         }
         tools.delete(toolId, tool.version());
     }
@@ -216,83 +193,49 @@ public class ManagerService {
         InstalledTool tool = tools.find(toolId, version)
                 .orElseThrow(() -> new InstallException(toolId + " " + version + " is not installed"));
         configs.save(configs.load().withTool(toolId, tool.version()));
-        toolEnv.enable(toolId, tool.version(), tool.path());
+        environment.enableTool(toolId, tool.version(), tool.path());
     }
 
     public void clearDefaultTool(String toolId) throws IOException {
-        toolEnv.disable(toolId);
+        environment.disableTool(toolId);
         configs.save(configs.load().withoutTool(toolId));
     }
 
     // --- Environment ------------------------------------------------------
 
-    public EnvSnapshot envStatus() throws IOException {
-        GlobalEnv.Status global = globalEnv.inspect();
-        Map<String, ToolEnv.ToolStatus> toolStatuses = new LinkedHashMap<>();
-        for (String toolId : ToolRegistry.names()) {
-            toolStatuses.put(toolId, toolEnv.inspect(toolId));
-        }
-        Shell shell = shells.detect();
-        return new EnvSnapshot(
-                paths.home(),
-                shell,
-                shells.activateFile(shell),
-                global,
-                toolStatuses);
+    public EnvironmentService.EnvSnapshot envStatus() throws IOException {
+        return environment.snapshot();
     }
 
     public Shell detectedShell() {
-        return shells.detect();
+        return environment.detectShell();
     }
 
     public Path writeActivation(Shell shell) throws IOException {
-        Shell selected = shell == null ? shells.detect() : shell;
-        shells.writeActivate(selected);
-        return shells.activateFile(selected);
+        return environment.writeActivation(shell);
     }
 
     public void writeEnvScripts() throws IOException {
-        shells.writeEnvScripts();
+        environment.writeEnvScripts();
     }
 
     public Path defaultProfile(Shell shell) {
-        return shells.defaultProfile(shell == null ? shells.detect() : shell).orElse(null);
+        return environment.defaultProfile(shell);
     }
 
     public Path installShellIntegration(Shell shell, Path profile) throws IOException {
-        Shell selected = shell == null ? shells.detect() : shell;
-        Path target = profile != null ? profile : defaultProfile(selected);
-        if (target == null) {
-            throw new InstallException("cannot determine a profile file for " + selected);
-        }
-        shells.installIntoProfile(selected, target);
-        return target;
+        return environment.installIntoProfile(shell, profile);
     }
 
     public void uninstallShellIntegration(Shell shell, Path profile) throws IOException {
-        Shell selected = shell == null ? shells.detect() : shell;
-        Path target = profile != null ? profile : defaultProfile(selected);
-        if (target == null) {
-            return;
-        }
-        shells.uninstallFromProfile(selected, target);
+        environment.uninstallFromProfile(shell, profile);
     }
 
     public boolean profileHasBlock(Shell shell, Path profile) throws IOException {
-        Shell selected = shell == null ? shells.detect() : shell;
-        Path target = profile != null ? profile : defaultProfile(selected);
-        return target != null && shells.profileHasBlock(selected, target);
+        return environment.profileHasBlock(shell, profile);
     }
 
     public DoctorReport doctorReport() throws IOException {
         return doctorService.report();
-    }
-
-    public record EnvSnapshot(
-            Path home,
-            Shell shell,
-            Path activateFile,
-            GlobalEnv.Status jdk,
-            Map<String, ToolEnv.ToolStatus> tools) {
     }
 }

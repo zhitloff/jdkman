@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import dev.jdkman.env.GlobalEnv;
 import dev.jdkman.env.Shell;
 import dev.jdkman.env.ToolEnv;
+import dev.jdkman.service.EnvironmentService;
 import dev.jdkman.service.ManagerService;
 import dev.jdkman.store.Config;
 
@@ -27,7 +28,7 @@ public class EnvCommands {
 
     @Command(name = "status", description = "Show the current JDK, Maven and Gradle environment")
     public String status() throws IOException {
-        ManagerService.EnvSnapshot snapshot = manager.envStatus();
+        EnvironmentService.EnvSnapshot snapshot = manager.envStatus();
         Config config = manager.config();
         GlobalEnv.Status jdk = snapshot.jdk();
 

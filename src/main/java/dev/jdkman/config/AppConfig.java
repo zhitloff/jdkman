@@ -3,31 +3,18 @@ package dev.jdkman.config;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import dev.jdkman.archive.ArchiveExtractor;
-import dev.jdkman.catalog.AdoptiumJdkCatalog;
-import dev.jdkman.catalog.AutoJdkCatalog;
 import dev.jdkman.catalog.DistroCatalog;
-import dev.jdkman.catalog.Distribution;
-import dev.jdkman.catalog.FoojayJdkCatalog;
 import dev.jdkman.catalog.GradleToolCatalog;
 import dev.jdkman.catalog.JdkCatalog;
 import dev.jdkman.catalog.MavenToolCatalog;
 import dev.jdkman.catalog.ToolCatalogRegistry;
-import dev.jdkman.catalog.VendorCatalogFactory;
-import dev.jdkman.catalog.VendorDefinition;
 import dev.jdkman.doctor.DoctorService;
-import dev.jdkman.domain.DistroAliases;
 import dev.jdkman.domain.Platform;
 import dev.jdkman.env.EnvStore;
 import dev.jdkman.env.GlobalEnv;
@@ -46,6 +33,7 @@ import dev.jdkman.fetch.HttpFetcher;
 import dev.jdkman.install.ChecksumResolver;
 import dev.jdkman.install.JdkInstaller;
 import dev.jdkman.install.ToolInstaller;
+import dev.jdkman.service.EnvironmentService;
 import dev.jdkman.store.ConfigStore;
 import dev.jdkman.store.JdkStore;
 import dev.jdkman.store.JsonFiles;
@@ -56,8 +44,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration
 @EnableConfigurationProperties({JdkmanProperties.class, CatalogProperties.class})
 public class AppConfig {
-
-    private static final Logger LOG = LoggerFactory.getLogger(AppConfig.class);
 
     @Bean
     public JsonMapper jsonMapper() {
@@ -141,104 +127,8 @@ public class AppConfig {
             JdkmanProperties properties,
             CatalogProperties catalogProperties,
             VendorConfigStore vendorConfigStore) {
-        HttpFetcher adoptiumHttp = new HttpFetcher(
-                httpClient,
-                mapper,
-                properties.userAgent(),
-                Duration.ofSeconds(20),
-                3,
-                Duration.ofMillis(300));
-        HttpFetcher vendorHttp = new HttpFetcher(
-                httpClient,
-                mapper,
-                properties.userAgent(),
-                Duration.ofSeconds(20),
-                3,
-                Duration.ofMillis(300));
-        HttpFetcher aliasHttp = new HttpFetcher(
-                httpClient,
-                mapper,
-                properties.userAgent(),
-                Duration.ofSeconds(3),
-                2,
-                Duration.ofMillis(300));
-        String githubToken = githubToken();
-        HttpFetcher githubHttp = githubToken.isBlank()
-                ? vendorHttp
-                : new HttpFetcher(
-                        httpClient,
-                        mapper,
-                        properties.userAgent(),
-                        Duration.ofSeconds(20),
-                        3,
-                        Duration.ofMillis(300),
-                        Map.of("Authorization", "Bearer " + githubToken));
-
-        FoojayJdkCatalog foojay = new FoojayJdkCatalog(http, catalogProperties);
-        if (CatalogProperties.PROVIDER_FOOJAY.equals(catalogProperties.jdkProvider())) {
-            return foojay;
-        }
-
-        VendorConfig config = vendorConfigStore.config();
-        Map<String, JdkCatalog> direct = new LinkedHashMap<>();
-        Map<String, JdkCatalog> byPrefix = new LinkedHashMap<>();
-        Map<String, Distribution> distributions = new LinkedHashMap<>();
-        JdkCatalog adoptiumCatalog = null;
-        for (VendorDefinition definition : config.vendors()) {
-            if (!definition.valid()) {
-                LOG.warn("Skipping invalid vendor definition: {}", definition.distribution());
-                continue;
-            }
-            JdkCatalog catalog;
-            try {
-                catalog = VendorCatalogFactory.create(
-                        definition,
-                        adoptiumHttp,
-                        vendorHttp,
-                        aliasHttp,
-                        githubHttp,
-                        config.githubApiBaseUrl());
-            } catch (RuntimeException e) {
-                LOG.warn("Skipping vendor {}: {}",
-                        definition.distribution(), e.getMessage());
-                continue;
-            }
-            direct.putIfAbsent(definition.distribution(), catalog);
-            for (String alias : definition.aliases()) {
-                String key = DistroAliases.apiValue(alias);
-                if (!key.isEmpty()) {
-                    direct.putIfAbsent(key, catalog);
-                }
-            }
-            byPrefix.putIfAbsent(definition.idPrefix(), catalog);
-            distributions.putIfAbsent(definition.distribution(), definition.toDistribution());
-            if ("adoptium".equals(definition.type())) {
-                adoptiumCatalog = catalog;
-            }
-        }
-
-        if (CatalogProperties.PROVIDER_ADOPTIUM.equals(catalogProperties.jdkProvider())) {
-            return adoptiumCatalog == null
-                    ? new AdoptiumJdkCatalog(adoptiumHttp, catalogProperties)
-                    : adoptiumCatalog;
-        }
-        if (direct.isEmpty()) {
-            return foojay;
-        }
-        return new AutoJdkCatalog(
-                direct,
-                byPrefix,
-                foojay,
-                config.defaultDistribution(),
-                new ArrayList<>(distributions.values()));
-    }
-
-    private static String githubToken() {
-        String token = System.getenv("JDKMAN_GITHUB_TOKEN");
-        if (token == null || token.isBlank()) {
-            token = System.getenv("GITHUB_TOKEN");
-        }
-        return token == null ? "" : token.trim();
+        return JdkCatalogFactory.create(
+                http, httpClient, mapper, properties, catalogProperties, vendorConfigStore);
     }
 
     @Bean
@@ -358,6 +248,18 @@ public class AppConfig {
     @Bean
     public ShellIntegration shellIntegration(Paths paths) {
         return new ShellIntegration(paths);
+    }
+
+    @Bean
+    public EnvironmentService environmentService(
+            Paths paths,
+            GlobalEnv globalEnv,
+            ToolEnv toolEnv,
+            ShellIntegration shells,
+            PathList pathList,
+            Platform platform) {
+        return new EnvironmentService(
+                paths, globalEnv, toolEnv, shells, pathList, platform);
     }
 
     @Bean

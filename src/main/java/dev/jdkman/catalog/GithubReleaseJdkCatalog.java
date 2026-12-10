@@ -382,22 +382,22 @@ public final class GithubReleaseJdkCatalog implements JdkCatalog {
     }
 
     private static List<String> osTokens(String os) {
-        return switch (os == null ? "" : os.toLowerCase(Locale.ROOT)) {
-            case "macos", "mac", "darwin" -> List.of(
+        return switch (CatalogSupport.osKey(os)) {
+            case "macos" -> List.of(
                     "macos", "macosx", "osx", "darwin", "_mac_", "-mac-", "_mac.", "-mac.");
             case "linux" -> List.of("linux");
             case "windows" -> List.of(
                     "windows", "win64", "win32", "_win_", "-win-", "_win.", "-win.");
-            default -> List.of();
+            case null, default -> List.of();
         };
     }
 
     private static List<String> archTokens(String arch) {
-        return switch (arch == null ? "" : arch.toLowerCase(Locale.ROOT)) {
-            case "x64", "amd64", "x86_64" -> List.of("x64", "x86_64", "amd64", "x86-64");
-            case "aarch64", "arm64" -> List.of("aarch64", "arm64");
-            case "x86", "i386", "i686" -> List.of("x86", "i386", "i686");
-            default -> List.of();
+        return switch (CatalogSupport.archKey(arch)) {
+            case "x64" -> List.of("x64", "x86_64", "amd64", "x86-64");
+            case "aarch64" -> List.of("aarch64", "arm64");
+            case "x86" -> List.of("x86", "i386", "i686");
+            case null, default -> List.of();
         };
     }
 

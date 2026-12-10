@@ -1,9 +1,8 @@
 # jdkman
 
-Command-line manager for JDK, Maven and Gradle versions. It is a shell-first
-port of the service layer of `sdktui`: the same catalogs, downloaders,
-installers, stores and environment handling, exposed through Spring Shell
-commands instead of a TUI.
+Command-line manager for JDK, Maven and Gradle versions. It provides catalog
+handling, downloaders, installers, stores and environment management, exposed
+through Spring Shell commands.
 
 - Java 27
 - Spring Boot 4.2

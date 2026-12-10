@@ -19,6 +19,113 @@ public final class ShellIntegration {
     public static final String START_MARKER = ">>> jdkman >>>";
     public static final String END_MARKER = "<<< jdkman <<<";
 
+    private static final String SH_SAVED_HOME = """
+            if [ -z "${JDKMAN_JAVA_HOME:-}" ] && [ -n "${JAVA_HOME:-}" ]; then
+                export JDKMAN_SAVED_JAVA_HOME="$JAVA_HOME"
+            fi
+            """;
+
+    private static final String SH_WRAPPER = """
+            jdkman() {
+                command jdkman "$@"
+                _jdkman_rc=$?
+                if [ -f %s ]; then
+                    . %s
+                    rm -f %s
+                fi
+                return $_jdkman_rc
+            }
+            """;
+
+    private static final String SH_TEMPLATE = """
+            # %s
+            export JDKMAN_HOME=%s
+            export JDKMAN_SHELL=sh
+            jdkman_path_strip() {
+                _jdkman_remove="$1"
+                _jdkman_ifs="$IFS"
+                IFS=:
+                _jdkman_out=""
+                for _jdkman_p in $PATH; do
+                    [ "$_jdkman_p" = "$_jdkman_remove" ] && continue
+                    if [ -n "$_jdkman_out" ]; then _jdkman_out="$_jdkman_out:"; fi
+                    _jdkman_out="$_jdkman_out$_jdkman_p"
+                done
+                IFS="$_jdkman_ifs"
+                PATH="$_jdkman_out"
+            }
+            %sif [ -d %s ]; then
+                if [ -n "${JDKMAN_JAVA_HOME:-}" ]; then jdkman_path_strip "$JDKMAN_JAVA_HOME/bin"; fi
+                export JAVA_HOME=%s
+                export JDKMAN_JAVA_HOME="$JAVA_HOME"
+                jdkman_path_strip "$JAVA_HOME/bin"
+                export PATH="$JAVA_HOME/bin:$PATH"
+            fi
+            if [ -d %s ]; then
+                if [ -n "${MAVEN_HOME:-}" ]; then jdkman_path_strip "$MAVEN_HOME/bin"; fi
+                export MAVEN_HOME=%s
+                export M2_HOME="$MAVEN_HOME"
+                jdkman_path_strip "$MAVEN_HOME/bin"
+                export PATH="$MAVEN_HOME/bin:$PATH"
+            fi
+            if [ -d %s ]; then
+                if [ -n "${GRADLE_HOME:-}" ]; then jdkman_path_strip "$GRADLE_HOME/bin"; fi
+                export GRADLE_HOME=%s
+                jdkman_path_strip "$GRADLE_HOME/bin"
+                export PATH="$GRADLE_HOME/bin:$PATH"
+            fi
+            %s""";
+
+    private static final String PS_SAVED_HOME = """
+            if (-not $env:JDKMAN_JAVA_HOME -and $env:JAVA_HOME) {
+                $env:JDKMAN_SAVED_JAVA_HOME = $env:JAVA_HOME
+            }
+            """;
+
+    private static final String PS_WRAPPER = """
+            $global:JDKMAN_EXE = (Get-Command jdkman -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+            function global:jdkman {
+                if (-not $global:JDKMAN_EXE) { throw 'jdkman binary not found on PATH' }
+                & $global:JDKMAN_EXE @args
+                if (Test-Path %s) {
+                    . %s
+                    Remove-Item %s -ErrorAction SilentlyContinue
+                }
+            }
+            """;
+
+    private static final String PS_TEMPLATE = """
+            # %s
+            $env:JDKMAN_HOME = %s
+            $env:JDKMAN_SHELL = 'powershell'
+            function global:jdkman_path_strip([string]$entry) {
+                if (-not $env:Path) { return }
+                $parts = $env:Path -split ';' | Where-Object { $_ -and $_ -ne $entry }
+                $env:Path = ($parts -join ';')
+            }
+            function global:jdkman_path_prepend([string]$entry) {
+                jdkman_path_strip $entry
+                if ($env:Path) { $env:Path = "$entry;$env:Path" } else { $env:Path = $entry }
+            }
+            %sif (Test-Path %s) {
+                if ($env:JDKMAN_JAVA_HOME) { jdkman_path_strip (Join-Path $env:JDKMAN_JAVA_HOME 'bin') }
+                $env:JAVA_HOME = %s
+                $env:JDKMAN_JAVA_HOME = $env:JAVA_HOME
+                jdkman_path_prepend (Join-Path $env:JAVA_HOME 'bin')
+            }
+            if (Test-Path %s) {
+                if ($env:MAVEN_HOME) { jdkman_path_strip (Join-Path $env:MAVEN_HOME 'bin') }
+                $env:MAVEN_HOME = %s
+                $env:M2_HOME = $env:MAVEN_HOME
+                jdkman_path_prepend (Join-Path $env:MAVEN_HOME 'bin')
+            }
+            if (Test-Path %s) {
+                if ($env:GRADLE_HOME) { jdkman_path_strip (Join-Path $env:GRADLE_HOME 'bin') }
+                $env:GRADLE_HOME = %s
+                jdkman_path_prepend (Join-Path $env:GRADLE_HOME 'bin')
+            }
+            %s""";
+
     private final Paths paths;
     private final Platform platform;
     private final Map<String, String> environment;
@@ -65,7 +172,7 @@ public final class ShellIntegration {
         return switch (shell) {
             case SH -> renderActivateSh();
             case POWERSHELL -> renderActivatePs();
-            case CMD -> renderActivateCmd();
+            case CMD -> renderEnvCmd();
         };
     }
 
@@ -188,229 +295,45 @@ public final class ShellIntegration {
     }
 
     private String renderEnvSh() {
+        return renderSh(false);
+    }
+
+    private String renderActivateSh() {
+        return renderSh(true);
+    }
+
+    private String renderSh(boolean activateOnExit) {
         String home = shQuote(paths.home().toString());
         String current = shQuote(paths.currentHome().toString());
         String maven = shQuote(paths.currentTool("maven").toString());
         String gradle = shQuote(paths.currentTool("gradle").toString());
         String activate = shQuote(activateFile(Shell.SH).toString());
-        return """
-                # jdkman shell integration
-                export JDKMAN_HOME=%s
-                export JDKMAN_SHELL=sh
-                jdkman_path_strip() {
-                    _jdkman_remove="$1"
-                    _jdkman_ifs="$IFS"
-                    IFS=:
-                    _jdkman_out=""
-                    for _jdkman_p in $PATH; do
-                        [ "$_jdkman_p" = "$_jdkman_remove" ] && continue
-                        if [ -n "$_jdkman_out" ]; then _jdkman_out="$_jdkman_out:"; fi
-                        _jdkman_out="$_jdkman_out$_jdkman_p"
-                    done
-                    IFS="$_jdkman_ifs"
-                    PATH="$_jdkman_out"
-                }
-                if [ -d %s ]; then
-                    if [ -n "${JDKMAN_JAVA_HOME:-}" ]; then jdkman_path_strip "$JDKMAN_JAVA_HOME/bin"; fi
-                    export JAVA_HOME=%s
-                    export JDKMAN_JAVA_HOME="$JAVA_HOME"
-                    jdkman_path_strip "$JAVA_HOME/bin"
-                    export PATH="$JAVA_HOME/bin:$PATH"
-                fi
-                if [ -d %s ]; then
-                    if [ -n "${MAVEN_HOME:-}" ]; then jdkman_path_strip "$MAVEN_HOME/bin"; fi
-                    export MAVEN_HOME=%s
-                    export M2_HOME="$MAVEN_HOME"
-                    jdkman_path_strip "$MAVEN_HOME/bin"
-                    export PATH="$MAVEN_HOME/bin:$PATH"
-                fi
-                if [ -d %s ]; then
-                    if [ -n "${GRADLE_HOME:-}" ]; then jdkman_path_strip "$GRADLE_HOME/bin"; fi
-                    export GRADLE_HOME=%s
-                    jdkman_path_strip "$GRADLE_HOME/bin"
-                    export PATH="$GRADLE_HOME/bin:$PATH"
-                fi
-                jdkman() {
-                    command jdkman "$@"
-                    _jdkman_rc=$?
-                    if [ -f %s ]; then
-                        . %s
-                        rm -f %s
-                    fi
-                    return $_jdkman_rc
-                }
-                """.formatted(
-                home,
-                current,
-                current,
-                maven,
-                maven,
-                gradle,
-                gradle,
-                activate,
-                activate,
-                activate);
-    }
-
-    private String renderActivateSh() {
-        String home = shQuote(paths.home().toString());
-        String current = shQuote(paths.currentHome().toString());
-        String maven = shQuote(paths.currentTool("maven").toString());
-        String gradle = shQuote(paths.currentTool("gradle").toString());
-        return """
-                # jdkman activate-on-exit
-                export JDKMAN_HOME=%s
-                export JDKMAN_SHELL=sh
-                jdkman_path_strip() {
-                    _jdkman_remove="$1"
-                    _jdkman_ifs="$IFS"
-                    IFS=:
-                    _jdkman_out=""
-                    for _jdkman_p in $PATH; do
-                        [ "$_jdkman_p" = "$_jdkman_remove" ] && continue
-                        if [ -n "$_jdkman_out" ]; then _jdkman_out="$_jdkman_out:"; fi
-                        _jdkman_out="$_jdkman_out$_jdkman_p"
-                    done
-                    IFS="$_jdkman_ifs"
-                    PATH="$_jdkman_out"
-                }
-                if [ -z "${JDKMAN_JAVA_HOME:-}" ] && [ -n "${JAVA_HOME:-}" ]; then
-                    export JDKMAN_SAVED_JAVA_HOME="$JAVA_HOME"
-                fi
-                if [ -d %s ]; then
-                    if [ -n "${JDKMAN_JAVA_HOME:-}" ]; then jdkman_path_strip "$JDKMAN_JAVA_HOME/bin"; fi
-                    export JAVA_HOME=%s
-                    export JDKMAN_JAVA_HOME="$JAVA_HOME"
-                    jdkman_path_strip "$JAVA_HOME/bin"
-                    export PATH="$JAVA_HOME/bin:$PATH"
-                fi
-                if [ -d %s ]; then
-                    if [ -n "${MAVEN_HOME:-}" ]; then jdkman_path_strip "$MAVEN_HOME/bin"; fi
-                    export MAVEN_HOME=%s
-                    export M2_HOME="$MAVEN_HOME"
-                    jdkman_path_strip "$MAVEN_HOME/bin"
-                    export PATH="$MAVEN_HOME/bin:$PATH"
-                fi
-                if [ -d %s ]; then
-                    if [ -n "${GRADLE_HOME:-}" ]; then jdkman_path_strip "$GRADLE_HOME/bin"; fi
-                    export GRADLE_HOME=%s
-                    jdkman_path_strip "$GRADLE_HOME/bin"
-                    export PATH="$GRADLE_HOME/bin:$PATH"
-                fi
-                """.formatted(
-                home,
-                current,
-                current,
-                maven,
-                maven,
-                gradle,
-                gradle);
+        String title = activateOnExit ? "jdkman activate-on-exit" : "jdkman shell integration";
+        String savedHome = activateOnExit ? SH_SAVED_HOME : "";
+        String wrapper = activateOnExit ? "" : SH_WRAPPER.formatted(activate, activate, activate);
+        return SH_TEMPLATE.formatted(
+                title, home, savedHome, current, current, maven, maven, gradle, gradle, wrapper);
     }
 
     private String renderEnvPs() {
+        return renderPs(false);
+    }
+
+    private String renderActivatePs() {
+        return renderPs(true);
+    }
+
+    private String renderPs(boolean activateOnExit) {
         String home = psQuote(paths.home().toString());
         String current = psQuote(paths.currentHome().toString());
         String maven = psQuote(paths.currentTool("maven").toString());
         String gradle = psQuote(paths.currentTool("gradle").toString());
         String activate = psQuote(activateFile(Shell.POWERSHELL).toString());
-        return """
-                # jdkman shell integration
-                $env:JDKMAN_HOME = %s
-                $env:JDKMAN_SHELL = 'powershell'
-                function global:jdkman_path_strip([string]$entry) {
-                    if (-not $env:Path) { return }
-                    $parts = $env:Path -split ';' | Where-Object { $_ -and $_ -ne $entry }
-                    $env:Path = ($parts -join ';')
-                }
-                function global:jdkman_path_prepend([string]$entry) {
-                    jdkman_path_strip $entry
-                    if ($env:Path) { $env:Path = "$entry;$env:Path" } else { $env:Path = $entry }
-                }
-                if (Test-Path %s) {
-                    if ($env:JDKMAN_JAVA_HOME) { jdkman_path_strip (Join-Path $env:JDKMAN_JAVA_HOME 'bin') }
-                    $env:JAVA_HOME = %s
-                    $env:JDKMAN_JAVA_HOME = $env:JAVA_HOME
-                    jdkman_path_prepend (Join-Path $env:JAVA_HOME 'bin')
-                }
-                if (Test-Path %s) {
-                    if ($env:MAVEN_HOME) { jdkman_path_strip (Join-Path $env:MAVEN_HOME 'bin') }
-                    $env:MAVEN_HOME = %s
-                    $env:M2_HOME = $env:MAVEN_HOME
-                    jdkman_path_prepend (Join-Path $env:MAVEN_HOME 'bin')
-                }
-                if (Test-Path %s) {
-                    if ($env:GRADLE_HOME) { jdkman_path_strip (Join-Path $env:GRADLE_HOME 'bin') }
-                    $env:GRADLE_HOME = %s
-                    jdkman_path_prepend (Join-Path $env:GRADLE_HOME 'bin')
-                }
-                $global:JDKMAN_EXE = (Get-Command jdkman -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-                function global:jdkman {
-                    if (-not $global:JDKMAN_EXE) { throw 'jdkman binary not found on PATH' }
-                    & $global:JDKMAN_EXE @args
-                    if (Test-Path %s) {
-                        . %s
-                        Remove-Item %s -ErrorAction SilentlyContinue
-                    }
-                }
-                """.formatted(
-                home,
-                current,
-                current,
-                maven,
-                maven,
-                gradle,
-                gradle,
-                activate,
-                activate,
-                activate);
-    }
-
-    private String renderActivatePs() {
-        String home = psQuote(paths.home().toString());
-        String current = psQuote(paths.currentHome().toString());
-        String maven = psQuote(paths.currentTool("maven").toString());
-        String gradle = psQuote(paths.currentTool("gradle").toString());
-        return """
-                # jdkman activate-on-exit
-                $env:JDKMAN_HOME = %s
-                $env:JDKMAN_SHELL = 'powershell'
-                function global:jdkman_path_strip([string]$entry) {
-                    if (-not $env:Path) { return }
-                    $parts = $env:Path -split ';' | Where-Object { $_ -and $_ -ne $entry }
-                    $env:Path = ($parts -join ';')
-                }
-                function global:jdkman_path_prepend([string]$entry) {
-                    jdkman_path_strip $entry
-                    if ($env:Path) { $env:Path = "$entry;$env:Path" } else { $env:Path = $entry }
-                }
-                if (-not $env:JDKMAN_JAVA_HOME -and $env:JAVA_HOME) {
-                    $env:JDKMAN_SAVED_JAVA_HOME = $env:JAVA_HOME
-                }
-                if (Test-Path %s) {
-                    if ($env:JDKMAN_JAVA_HOME) { jdkman_path_strip (Join-Path $env:JDKMAN_JAVA_HOME 'bin') }
-                    $env:JAVA_HOME = %s
-                    $env:JDKMAN_JAVA_HOME = $env:JAVA_HOME
-                    jdkman_path_prepend (Join-Path $env:JAVA_HOME 'bin')
-                }
-                if (Test-Path %s) {
-                    if ($env:MAVEN_HOME) { jdkman_path_strip (Join-Path $env:MAVEN_HOME 'bin') }
-                    $env:MAVEN_HOME = %s
-                    $env:M2_HOME = $env:MAVEN_HOME
-                    jdkman_path_prepend (Join-Path $env:MAVEN_HOME 'bin')
-                }
-                if (Test-Path %s) {
-                    if ($env:GRADLE_HOME) { jdkman_path_strip (Join-Path $env:GRADLE_HOME 'bin') }
-                    $env:GRADLE_HOME = %s
-                    jdkman_path_prepend (Join-Path $env:GRADLE_HOME 'bin')
-                }
-                """.formatted(
-                home,
-                current,
-                current,
-                maven,
-                maven,
-                gradle,
-                gradle);
+        String title = activateOnExit ? "jdkman activate-on-exit" : "jdkman shell integration";
+        String savedHome = activateOnExit ? PS_SAVED_HOME : "";
+        String wrapper = activateOnExit ? "" : PS_WRAPPER.formatted(activate, activate, activate);
+        return PS_TEMPLATE.formatted(
+                title, home, savedHome, current, current, maven, maven, gradle, gradle, wrapper);
     }
 
     private String renderEnvCmd() {
@@ -432,10 +355,6 @@ public final class ShellIntegration {
                     set "PATH=%%GRADLE_HOME%%\\bin;%%PATH%%"
                 )
                 """.formatted(home, home, home, home, home, home);
-    }
-
-    private String renderActivateCmd() {
-        return renderEnvCmd();
     }
 
     private static String shQuote(String value) {

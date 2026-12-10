@@ -58,8 +58,8 @@ public final class ZuluJdkCatalog implements JdkCatalog {
         String os = CatalogSupport.firstNonBlank(filters.os(), platform.os());
         String arch = CatalogSupport.firstNonBlank(filters.arch(), platform.arch());
         String archive = CatalogSupport.firstNonBlank(filters.archive(), platform.archive());
-        String zuluOs = zuluOs(os);
-        String zuluArch = zuluArch(arch);
+        String zuluOs = CatalogSupport.osKey(os);
+        String zuluArch = CatalogSupport.archKey(arch, CatalogSupport.COMMON_ARCHS);
         if (zuluOs == null || zuluArch == null) {
             return List.of();
         }
@@ -249,24 +249,6 @@ public final class ZuluJdkCatalog implements JdkCatalog {
 
     private static boolean supports(String distro) {
         return CatalogSupport.supports(distro, DISTRIBUTION);
-    }
-
-    private static String zuluOs(String os) {
-        return switch (os == null ? "" : os.toLowerCase(Locale.ROOT)) {
-            case "macos", "mac", "darwin" -> "macos";
-            case "windows" -> "windows";
-            case "linux" -> "linux";
-            default -> null;
-        };
-    }
-
-    private static String zuluArch(String arch) {
-        return switch (arch == null ? "" : arch.toLowerCase(Locale.ROOT)) {
-            case "x64", "amd64", "x86_64" -> "x64";
-            case "aarch64", "arm64" -> "aarch64";
-            case "x86", "i386", "i686" -> "x86";
-            default -> null;
-        };
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
