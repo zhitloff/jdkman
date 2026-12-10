@@ -15,12 +15,12 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-import dev.jdkman.config.CatalogProperties;
 import dev.jdkman.fetch.HttpFetcher;
 
 class AdoptiumJdkCatalogTest {
@@ -115,16 +115,60 @@ class AdoptiumJdkCatalogTest {
             ]
             """;
 
+    private static final String RELEASE_27 = """
+            [
+              {
+                "release_name":"jdk-27.0.1.1+4",
+                "release_type":"ga",
+                "version_data":{
+                  "build":4,"major":27,"security":1,
+                  "openjdk_version":"27.0.1.1+4-LTS",
+                  "optional":"LTS",
+                  "semver":"27.0.1+100000004.1.LTS"
+                },
+                "binaries":[
+                  {
+                    "architecture":"aarch64","os":"mac","image_type":"jdk","jvm_impl":"hotspot",
+                    "package":{
+                      "name":"OpenJDK27U-jdk_aarch64_mac_hotspot_27.0.1.1_4.tar.gz",
+                      "link":"https://example.test/jdk27.tar.gz",
+                      "checksum":"3333333333333333333333333333333333333333333333333333333333333333",
+                      "checksum_link":"https://example.test/jdk27.tar.gz.sha256.txt",
+                      "size":300
+                    }
+                  }
+                ]
+              }
+            ]
+            """;
+
     private HttpServer server;
     private volatile String lastQuery;
     private volatile String lastRawPath;
     private final AtomicInteger requests = new AtomicInteger();
+    private List<Integer> availableReleases = List.of(21, 8);
+    private int slowFeature;
+    private Duration slowFeatureDelay = Duration.ZERO;
 
     @AfterEach
     void stopServer() {
         if (server != null) {
             server.stop(0);
         }
+    }
+
+    @Test
+    void slowFeatureIsFetchedAfterTheFastWindow() throws Exception {
+        availableReleases = List.of(27, 21);
+        slowFeature = 27;
+        slowFeatureDelay = Duration.ofMillis(400);
+        AdoptiumJdkCatalog catalog = catalog(Duration.ofMillis(100));
+
+        List<JdkPackage> result = catalog.search(new SearchOptions(
+                "temurin", "", false, "aarch64", "macos", "tar.gz", null, true));
+
+        assertThat(result).extracting(JdkPackage::javaVersion)
+                .containsExactlyInAnyOrder("27.0.1.1+4", "21.0.13.1+2");
     }
 
     @Test
@@ -222,13 +266,17 @@ class AdoptiumJdkCatalogTest {
     }
 
     private AdoptiumJdkCatalog catalog() throws IOException {
+        return catalog(Duration.ofSeconds(6));
+    }
+
+    private AdoptiumJdkCatalog catalog(Duration initialLoadTimeout) throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.setExecutor(Executors.newCachedThreadPool());
         server.createContext("/v3/info/available_releases", exchange -> {
             try {
                 requests.incrementAndGet();
-                respond(exchange, """
-                        {"available_releases":[21,8],"most_recent_feature_version":28}
-                        """);
+                respond(exchange, "{\"available_releases\":" + availableReleases
+                        + ",\"most_recent_feature_version\":28}");
             } finally {
                 exchange.close();
             }
@@ -240,10 +288,15 @@ class AdoptiumJdkCatalogTest {
                 lastQuery = exchange.getRequestURI().getRawQuery();
                 String path = exchange.getRequestURI().getPath();
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
+                if (path.endsWith("/" + slowFeature + "/ga")) {
+                    sleep(slowFeatureDelay);
+                }
                 if (path.endsWith("/21/ga")) {
                     respond(exchange, RELEASE_21);
                 } else if (path.endsWith("/8/ga")) {
                     respond(exchange, RELEASE_8);
+                } else if (path.endsWith("/27/ga")) {
+                    respond(exchange, RELEASE_27);
                 } else if (path.endsWith("/28/ea")) {
                     respond(exchange, RELEASE_28_EA);
                 } else {
@@ -274,10 +327,18 @@ class AdoptiumJdkCatalogTest {
                 1,
                 Duration.ofMillis(5));
         return new AdoptiumJdkCatalog(
-                http,
-                new CatalogProperties(
-                        "http://unused", "http://unused", "http://unused",
-                        CatalogProperties.PROVIDER_ADOPTIUM, baseUrl));
+                http, baseUrl, initialLoadTimeout);
+    }
+
+    private static void sleep(Duration delay) {
+        if (delay == null || delay.isZero() || delay.isNegative()) {
+            return;
+        }
+        try {
+            Thread.sleep(delay.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static Map<String, String> query(String rawQuery) {

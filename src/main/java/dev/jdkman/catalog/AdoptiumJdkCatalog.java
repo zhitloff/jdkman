@@ -3,6 +3,7 @@ package dev.jdkman.catalog;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,12 +46,13 @@ public final class AdoptiumJdkCatalog implements JdkCatalog {
     private static final int PAGE_SIZE = 50;
     private static final int MAX_PAGES = 10;
     private static final int PARALLEL_REQUESTS = 6;
-    private static final long INITIAL_LOAD_TIMEOUT_SECONDS = 6;
+    private static final Duration INITIAL_LOAD_TIMEOUT = Duration.ofSeconds(6);
     private static final Pattern RELEASE_VERSION =
             Pattern.compile("^(\\d+)\\+([0-9]+)(-ea.*)?$");
 
     private final HttpFetcher http;
     private final String baseUrl;
+    private final Duration initialLoadTimeout;
     private final Map<String, JdkDetail> details = new ConcurrentHashMap<>();
 
     public AdoptiumJdkCatalog(HttpFetcher http, CatalogProperties properties) {
@@ -58,8 +60,15 @@ public final class AdoptiumJdkCatalog implements JdkCatalog {
     }
 
     public AdoptiumJdkCatalog(HttpFetcher http, String baseUrl) {
+        this(http, baseUrl, INITIAL_LOAD_TIMEOUT);
+    }
+
+    AdoptiumJdkCatalog(HttpFetcher http, String baseUrl, Duration initialLoadTimeout) {
         this.http = Objects.requireNonNull(http, "http");
         this.baseUrl = Objects.requireNonNull(baseUrl, "baseUrl").trim();
+        this.initialLoadTimeout = initialLoadTimeout == null
+                ? INITIAL_LOAD_TIMEOUT
+                : initialLoadTimeout;
     }
 
     @Override
@@ -259,14 +268,14 @@ public final class AdoptiumJdkCatalog implements JdkCatalog {
         try {
             ExecutorCompletionService<List<AdoptiumRelease>> completion =
                     new ExecutorCompletionService<>(pool);
+            Map<Future<List<AdoptiumRelease>>, FeatureRequest> pending = new LinkedHashMap<>();
             for (FeatureRequest request : requests) {
-                completion.submit(() ->
-                        fetchPage(request.feature(), request.releaseType(), 0, 1, os, arch));
+                pending.put(completion.submit(() ->
+                        fetchPage(request.feature(), request.releaseType(), 0, 1, os, arch)),
+                        request);
             }
-            long deadline = System.nanoTime()
-                    + TimeUnit.SECONDS.toNanos(INITIAL_LOAD_TIMEOUT_SECONDS);
-            int pending = requests.size();
-            while (pending > 0) {
+            long deadline = System.nanoTime() + initialLoadTimeout.toNanos();
+            while (!pending.isEmpty()) {
                 long remaining = deadline - System.nanoTime();
                 if (remaining <= 0) {
                     break;
@@ -281,7 +290,7 @@ public final class AdoptiumJdkCatalog implements JdkCatalog {
                 if (future == null) {
                     break;
                 }
-                pending--;
+                pending.remove(future);
                 try {
                     out.addAll(future.get());
                 } catch (InterruptedException e) {
@@ -292,6 +301,16 @@ public final class AdoptiumJdkCatalog implements JdkCatalog {
                     if (!CatalogSupport.isNotFound(failure)) {
                         lastError = failure;
                     }
+                }
+            }
+            // Features slower than the fast window are fetched here rather than
+            // dropped, so the listing never hides a whole major version.
+            for (FeatureRequest request : pending.values()) {
+                try {
+                    out.addAll(fetchPageOrEmpty(
+                            request.feature(), request.releaseType(), 0, 1, os, arch));
+                } catch (IOException e) {
+                    lastError = e;
                 }
             }
         } finally {
