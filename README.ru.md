@@ -29,17 +29,30 @@ TUI намеренно пока не входит в этот проект.
 
 ## Установка со встроенной средой Java
 
-Сборка самодостаточного дистрибутива требует JDK 27, но итоговый пакет
-содержит собственный урезанный runtime Java и работает на машине, где Java
-не установлена.
+Опубликованный дистрибутив несёт собственный урезанный runtime Java, поэтому
+для установки и запуска jdkman JDK не нужен вовсе. На любой машине с `curl`:
 
 ```sh
-./mvnw -Pdist -DskipTests verify
-./scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/zhitloff/jdkman/master/scripts/install.sh | sh
 ```
 
-Дистрибутив создаётся в `target/jdkman-<version>-dist.zip` (и `.tar.gz`)
-и содержит:
+Скрипт скачивает последний релиз, сверяет его SHA-256 и устанавливает в
+`~/.local/lib/jdkman` с лаунчером `~/.local/bin/jdkman`.
+
+Из репозитория:
+
+```sh
+./scripts/install.sh                  # локальная сборка при наличии JDK 27,
+                                      # иначе последний опубликованный релиз
+./scripts/install.sh --release        # всегда последний релиз
+./scripts/install.sh --release v0.5.0 # конкретный релиз
+./scripts/install.sh --build          # принудительная локальная сборка (JDK 27)
+./scripts/install.sh target/jdkman-0.5.0-dist.zip
+```
+
+Для сборки нужен JDK 27; скрипт использует `JAVA_HOME`, если это JDK 27, иначе
+JDK 27, установленный в `~/.jdkman/jdks`. Архивы создаются в
+`target/jdkman-<version>-dist.zip` и `.tar.gz` и содержат:
 
 ```
 jdkman-<version>/
@@ -50,19 +63,24 @@ jdkman-<version>/
     └── jdkman.bat
 ```
 
-`scripts/install.sh` распаковывает его в `~/.local/lib/jdkman` и создаёт
-лаунчер `~/.local/bin/jdkman`. Переопределить расположение можно с помощью
-`JDKMAN_INSTALL_DIR` и `JDKMAN_BIN_DIR`, а также установить уже собранный
-архив:
-
-```sh
-./scripts/install.sh target/jdkman-0.4.0-dist.zip
-```
+Переопределить расположение можно с помощью `JDKMAN_INSTALL_DIR` и
+`JDKMAN_BIN_DIR`.
 
 Проверка архива без внешней `java`:
 
 ```sh
-./scripts/smoke-test-dist.sh target/jdkman-0.4.0-dist.zip
+./scripts/smoke-test-dist.sh target/jdkman-0.5.0-dist.zip
+```
+
+### Публикация релиза
+
+Запушьте исходники и поставьте тег с версией из `pom.xml`; GitHub Actions
+соберёт дистрибутив, сверит тег с `pom.xml`, прогонит smoke-тест и приложит
+архивы вместе с контрольными суммами `.sha256`:
+
+```sh
+git push origin master
+./scripts/release.sh
 ```
 
 ## Запуск
@@ -72,36 +90,36 @@ jdkman-<version>/
 ```sh
 ./mvnw spring-boot:run
 # или, после упаковки:
-java -jar target/jdkman-0.4.0.jar
+java -jar target/jdkman-0.5.0.jar
 ```
 
 Одна команда и выход (интерактивный режим отключается автоматически, если
 передана команда):
 
 ```sh
-java -jar target/jdkman-0.4.0.jar jdk list
-java -jar target/jdkman-0.4.0.jar jdk search 21
-java -jar target/jdkman-0.4.0.jar env status
-java -jar target/jdkman-0.4.0.jar doctor
+java -jar target/jdkman-0.5.0.jar jdk list
+java -jar target/jdkman-0.5.0.jar jdk search 21
+java -jar target/jdkman-0.5.0.jar env status
+java -jar target/jdkman-0.5.0.jar doctor
 ```
 
 `--version` и `--help` работают до запуска Spring:
 
 ```sh
-java -jar target/jdkman-0.4.0.jar --version
-java -jar target/jdkman-0.4.0.jar --help
+java -jar target/jdkman-0.5.0.jar --version
+java -jar target/jdkman-0.5.0.jar --help
 ```
 
 Опции `--key=value` в начале аргументов передаются Spring Boot, например:
 
 ```sh
-java -jar target/jdkman-0.4.0.jar --jdkman.home=/tmp/jdkman-home jdk list
+java -jar target/jdkman-0.5.0.jar --jdkman.home=/tmp/jdkman-home jdk list
 ```
 
 ## Команды
 
 jdkman запускается из терминала командой `jdkman` (после установки из
-дистрибутива) или `java -jar target/jdkman-0.4.0.jar`, если приложение
+дистрибутива) или `java -jar target/jdkman-0.5.0.jar`, если приложение
 запускается из собранного архива. Без аргументов открывается интерактивная
 оболочка: она выводит приглашение `shell:>` и ждёт ввода команд из таблиц
 ниже.

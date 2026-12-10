@@ -22,6 +22,14 @@ Build the self-contained distribution with the bundled jlink runtime:
 ./scripts/smoke-test-dist.sh target/jdkman-<version>-dist.zip
 ```
 
+Install it locally, either from a published release or from a local archive
+(installing needs no JDK because the distribution carries its own runtime):
+
+```sh
+./scripts/install.sh --release
+./scripts/install.sh target/jdkman-<version>-dist.zip
+```
+
 Smoke test the packaged application against a throwaway data directory:
 
 ```sh
@@ -54,3 +62,11 @@ Update the version in `pom.xml` when behaviour changes:
 - patch (`x.y.z+1`) — fixes and small improvements;
 - minor (`x.y+1.0`) — new functionality;
 - major (`x+1.0.0`) — incompatible changes.
+
+## Releases
+
+`./scripts/release.sh` tags the current commit with `v<version>` and pushes the
+tag; `.github/workflows/release.yml` builds the distribution, smoke tests it and
+publishes the archives with their `.sha256` checksums as GitHub release assets.
+`scripts/install.sh` downloads them, so committing and pushing the sources first
+is required.

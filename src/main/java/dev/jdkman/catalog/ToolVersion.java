@@ -20,8 +20,4 @@ public record ToolVersion(
     public ToolVersion {
         channel = channel == null || channel.isBlank() ? "stable" : channel;
     }
-
-    public boolean stable() {
-        return "stable".equalsIgnoreCase(channel);
-    }
 }

@@ -1,0 +1,56 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 27
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: maven
+
+      - name: Check that the tag matches the project version
+        run: |
+          version=$(./mvnw -q help:evaluate -Dexpression=project.version -DforceStdout)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match pom.xml version $version" >&2
+            exit 1
+          fi
+
+      - name: Build the distribution
+        run: ./scripts/build.sh -Pdist -DskipTests verify
+
+      - name: Smoke test the bundled runtime
+        run: ./scripts/smoke-test-dist.sh target/jdkman-*-dist.zip
+
+      - name: Write checksums
+        working-directory: target
+        run: |
+          for asset in jdkman-*-dist.zip jdkman-*-dist.tar.gz; do
+            sha256sum "$asset" > "$asset.sha256"
+          done
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            target/jdkman-*-dist.zip \
+            target/jdkman-*-dist.zip.sha256 \
+            target/jdkman-*-dist.tar.gz \
+            target/jdkman-*-dist.tar.gz.sha256 \
+            --verify-tag \
+            --title "jdkman ${GITHUB_REF_NAME#v}" \
+            --generate-notes

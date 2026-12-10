@@ -58,14 +58,7 @@ public class ToolCommands {
             @Option(longName = "limit", defaultValue = "20",
                     description = "maximum number of rows") int limit) throws IOException {
         String id = normalizeTool(tool);
-        List<ToolVersion> versions = manager.availableToolVersions(id).stream()
-                .sorted((left, right) -> {
-                    if (left.stable() != right.stable()) {
-                        return left.stable() ? -1 : 1;
-                    }
-                    return 0;
-                })
-                .toList();
+        List<ToolVersion> versions = manager.availableToolVersions(id);
         if (versions.isEmpty()) {
             return "No " + id + " releases found.";
         }

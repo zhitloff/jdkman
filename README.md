@@ -29,17 +29,30 @@ Run the tests only:
 
 ## Install with a bundled Java runtime
 
-Building a self-contained distribution requires JDK 27, but the resulting
-package includes its own trimmed Java runtime and runs on a machine where no
-Java is installed.
+The published distribution carries its own trimmed Java runtime, so installing
+and running jdkman needs no JDK at all. On any machine with `curl`:
 
 ```sh
-./mvnw -Pdist -DskipTests verify
-./scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/zhitloff/jdkman/master/scripts/install.sh | sh
 ```
 
-The distribution is produced at `target/jdkman-<version>-dist.zip` (and
-`.tar.gz`) and contains:
+This downloads the latest release, verifies its SHA-256 checksum and installs it
+to `~/.local/lib/jdkman` with the launcher `~/.local/bin/jdkman`.
+
+From a checkout:
+
+```sh
+./scripts/install.sh                  # build locally when JDK 27 is available,
+                                      # otherwise the latest published release
+./scripts/install.sh --release        # always the latest published release
+./scripts/install.sh --release v0.5.0 # a specific release
+./scripts/install.sh --build          # force a local build (needs JDK 27)
+./scripts/install.sh target/jdkman-0.5.0-dist.zip
+```
+
+Building needs JDK 27; the script uses `JAVA_HOME` when it is a JDK 27 and
+otherwise a JDK 27 installed under `~/.jdkman/jdks`. The archives are produced at
+`target/jdkman-<version>-dist.zip` and `.tar.gz` and contain:
 
 ```
 jdkman-<version>/
@@ -50,18 +63,23 @@ jdkman-<version>/
     └── jdkman.bat
 ```
 
-`scripts/install.sh` unpacks it to `~/.local/lib/jdkman` and creates the
-launcher `~/.local/bin/jdkman`. Override the locations with
-`JDKMAN_INSTALL_DIR` and `JDKMAN_BIN_DIR`, or install an already built archive:
+Override the install locations with `JDKMAN_INSTALL_DIR` and `JDKMAN_BIN_DIR`.
+
+Smoke test an archive without relying on an external `java`:
 
 ```sh
-./scripts/install.sh target/jdkman-0.4.0-dist.zip
+./scripts/smoke-test-dist.sh target/jdkman-0.5.0-dist.zip
 ```
 
-Smoke test the archive without relying on an external `java`:
+### Publish a release
+
+Push the sources, then tag the version from `pom.xml`; GitHub Actions builds the
+distribution, checks the tag against `pom.xml`, smoke tests it and attaches the
+archives with their `.sha256` checksums:
 
 ```sh
-./scripts/smoke-test-dist.sh target/jdkman-0.4.0-dist.zip
+git push origin master
+./scripts/release.sh
 ```
 
 ## Run
@@ -71,36 +89,36 @@ Interactive shell:
 ```sh
 ./mvnw spring-boot:run
 # or, after packaging:
-java -jar target/jdkman-0.4.0.jar
+java -jar target/jdkman-0.5.0.jar
 ```
 
 One command and exit (interactive mode is disabled automatically when a
 command is supplied):
 
 ```sh
-java -jar target/jdkman-0.4.0.jar jdk list
-java -jar target/jdkman-0.4.0.jar jdk search 21
-java -jar target/jdkman-0.4.0.jar env status
-java -jar target/jdkman-0.4.0.jar doctor
+java -jar target/jdkman-0.5.0.jar jdk list
+java -jar target/jdkman-0.5.0.jar jdk search 21
+java -jar target/jdkman-0.5.0.jar env status
+java -jar target/jdkman-0.5.0.jar doctor
 ```
 
 `--version` and `--help` work before Spring starts:
 
 ```sh
-java -jar target/jdkman-0.4.0.jar --version
-java -jar target/jdkman-0.4.0.jar --help
+java -jar target/jdkman-0.5.0.jar --version
+java -jar target/jdkman-0.5.0.jar --help
 ```
 
 Leading `--key=value` options are passed to Spring Boot, for example:
 
 ```sh
-java -jar target/jdkman-0.4.0.jar --jdkman.home=/tmp/jdkman-home jdk list
+java -jar target/jdkman-0.5.0.jar --jdkman.home=/tmp/jdkman-home jdk list
 ```
 
 ## Commands
 
 Start jdkman from a terminal with the `jdkman` command (after installing the
-distribution) or `java -jar target/jdkman-0.4.0.jar` when running the built
+distribution) or `java -jar target/jdkman-0.5.0.jar` when running the built
 archive. Without arguments it opens the interactive shell: the shell prints
 the `shell:>` prompt and waits for the commands listed below.
 
